@@ -30,20 +30,23 @@ Every claim with a property defined by this CIP describes the holder of the cred
 Such claims MUST leave `subject` unset, and apps MUST ignore a claim with a property defined by this CIP if its `subject` is set.
 
 Note that the Canton Credential Registry requires the authorization of both the issuer and the holder,
-so an issuer-published profile in that registry is always one that the holder agreed to.
+so an issuer-published profile in that registry is always one that the holder agreed to and can revoke.
 It also expires records at the end of their free period,
 so publishers keep a profile by extending it, which the holder or the issuer can do on their own and without burning CC.
 
 Profile claims are informational.
 They neither establish legal identity nor prove ownership of an external account or resource.
-Apps SHOULD NOT interpret them as verified identity attributes or use them for name or recipient resolution, except for `preferred-name` as specified below.
+Apps SHOULD NOT interpret them as verified identity attributes or use them for name or recipient resolution.
 They MAY do so if they have additional information about the issuer of the credential.
+Apps use `preferred-name` for name resolution as specified below, but not as a verified identity attribute.
 
 ### Party Profile Properties
 
 This CIP defines the following properties in its `cip-<nr>` namespace, where `<nr>` is the number assigned to this CIP.
 Properties use kebab-case, e.g., `display-name`, like the properties defined in the Canton Network Credentials Standard.
 Publishers, i.e., self-publishers and other issuers, SHOULD encode the values as specified for each property.
+Credentials covered by the Canton Network Credentials Standard are public,
+so publishers SHOULD publish only values that are meant to be public, in particular for `email`, `phone`, and `mail`.
 Registries are not required to validate claim values, so apps MAY ignore values that do not conform to this specification.
 
 For all properties, apps:
@@ -153,10 +156,11 @@ GitHub user or organization name.
 
 #### `cip-<nr>/social:linkedin`
 
-LinkedIn user or company name.
+LinkedIn user or company profile.
 
-- Publishers SHOULD encode a value conforming to the LinkedIn vanity name format, without a leading `@` and not as a URL.
-- Apps MAY link to the corresponding LinkedIn profile.
+- Publishers SHOULD encode the value as `in/<name>` for a user or `company/<name>` for a company,
+  where `<name>` conforms to the LinkedIn vanity name format.
+- Apps MAY link to `https://www.linkedin.com/<value>`.
 
 #### `cip-<nr>/social:discord`
 
@@ -208,12 +212,13 @@ The sections MUST be ordered as follows:
 
 An issuer MUST appear in at most one section, and empty sections MUST be omitted.
 
-Within each section, apps MUST render well-known properties before unrecognized ones, and in the order in which this CIP defines them.
+Within each section, apps MUST render well-known properties before unrecognized properties of the `cip-<nr>` namespace, and in the order in which this CIP defines them.
 Apps SHOULD make the issuer of each section visible, and MAY hide unknown-issuer sections by default.
 
 A **compact view**, e.g., a list row, a chip, or a send dialog, MAY show the claims of a single issuer:
 the self-published section if present, otherwise the first known-issuer section in whitelist order.
 Compact views MUST NOT use the section of an unknown issuer.
+Compact views SHOULD show a `display-name` only together with the party ID or a name that resolves to the party, e.g., its verified preferred name.
 
 ## Motivation
 
@@ -259,6 +264,7 @@ The differences are:
 - A website is `website` rather than `url`.
 - Social handles are grouped as `social:*` rather than as reverse-DNS service keys such as `com.github`,
   and X is `social:x` rather than `com.twitter`.
+- `social:linkedin` contains `in/<name>` or `company/<name>` rather than only a name, so that users and companies can be told apart.
 - Avatars do not support `data:` URIs, see [No Inline Avatar Images](#no-inline-avatar-images).
 
 The covered ENSIP-5 global keys, under this CIP's names, are
@@ -328,7 +334,7 @@ Alice, a Console Wallet user with the party `<alice-party>`, self-publishes the 
 | `cip-<nr>/avatar` | `ipfs://<cid>` |
 
 Console Wallet also publishes a credential about her, for which issuer = `<console-wallet-party>` and holder = `<alice-party>`,
-with the email address she signed up with:
+with a contact email address that she agreed to make public:
 
 | Property | Value |
 |---|---|
@@ -345,7 +351,7 @@ A party `<mallory-party>` self-publishes the claims `cip-<nr>/display-name` = `C
 and `cip-<nr>/preferred-name` = `mainnet:dns:consolewallet.io`.
 The preferred name resolves to `<console-wallet-party>` rather than to `<mallory-party>`, so apps do not display it.
 The display name is unverified, so it does not make `<mallory-party>` Console Wallet:
-apps show it only as profile metadata of that party.
+compact views, e.g., a send dialog, show it only together with `<mallory-party>`.
 
 ### Example 4: Non-Conforming Website
 
