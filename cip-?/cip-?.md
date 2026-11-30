@@ -18,15 +18,15 @@
 
 ## Abstract
 
-Multiple Super Validator Right Owners currently may host their weights on a single Super Validator Node.
-The weights of these SV Right Owners are combined and represented on-ledger under the name of the SV Node Operator.
+Multiple Super Validator Rights Owners currently may host their weights on a single Super Validator Node.
+The weights of these SV Rights Owners are combined and represented on-ledger under the name of the SV Node Operator.
 
-The management of SV Right Owners, along with their weights and beneficiaries, happens off-ledger
+The management of SV Rights Owners, along with their weights and beneficiaries, happens off-ledger
 via a configuration file managed by the Super Validator node operators in a public GitHub repository ([example approved-sv-id-values.yaml](https://github.com/canton-foundation/configs/blob/be39bf888e46ac030b0f205c69784289482b07d4/configs/MainNet/approved-sv-id-values.yaml)).
 Not only does this not take advantage of the transparency and trust provided by the ledger, but the process of
 applying changes is slow, cumbersome, and must happen serially.
 
-This proposal moves management of SV Right Owners, their weights and beneficiaries onto the ledger.
+This proposal moves management of SV Rights Owners, their weights and beneficiaries onto the ledger.
 Thereby removing friction from the management process, and preparing the code for future changes that require the weights to be represented on-ledger (e.g., [automatic SV underlock enforcement from CIP-0127](https://github.com/canton-foundation/cips/blob/main/cip-0127/cip-0127.md#automatic-enforcement-of-sv-underlocking)).
 
 ## Copyright
@@ -36,104 +36,104 @@ This CIP is licensed under CC0-1.0: [Creative Commons CC0 1.0 Universal](https:/
 ## Specification
 
 ### 1. Objective
-This CIP will align the Daml ledger model with current practices when it comes to the management of SV Right Owners and their beneficiaries.
+This CIP will align the Daml ledger model with current practices when it comes to the management of SV Rights Owners and their beneficiaries.
 
 Super Validator weights are currently managed as follows:
 
 - SV Nodes are represented on the ledger with a weight assigned to them.
-- Each SV Node keeps an off-ledger configuration of its SV Right Owners and their beneficiaries (including the weights).
+- Each SV Node keeps an off-ledger configuration of its SV Rights Owners and their beneficiaries (including the weights).
 - For coupon creation, each SV Node uses the beneficiaries mechanism present in the Daml model to create coupons
-  for their SV Right Owners and their beneficiaries, with weights derived from the off-ledger configuration.
-- Adding or removing an SV Right Owner involves the SV Node requesting a vote to change its own reward weight,
+  for their SV Rights Owners and their beneficiaries, with weights derived from the off-ledger configuration.
+- Adding or removing an SV Rights Owner involves the SV Node requesting a vote to change its own reward weight,
   followed by the SV Node Operator updating the node's off-ledger beneficiary configuration.
 - All other SVs need to configure the node's total weight off-ledger, so that the off-ledger configuration can be used for re-onboarding,
   in a case when offboarding is required for any reason.
 - Escrowed rewards are implemented using ghost-parties in the off-ledger configuration.
 
-Crucially, SV Right Owners, escrowed weights and beneficiaries are not represented on the ledger.
+Crucially, SV Rights Owners, escrowed weights and beneficiaries are not represented on the ledger.
 
 This CIP introduces the following changes:
 
-- A Daml ledger data model including `SvRightOwner` and `SvRightOwnerInfo`, which store Right Owner's reward weights.
+- A Daml ledger data model including `SvRightsOwner` and `SvRightsOwnerInfo`, which store Rights Owner's reward weights.
 - Elimination of the off-ledger weight configuration for the purpose of SV rewards.
-- SV Right Owner onboarding, offboarding, and weight updates via on-ledger governance votes.
-- The weights of any SV Right Owners can be updated independently and in parallel.
-- SV Right Owner can be assigned to several SV Right Node Operators and an SV Right Owner’s reward coupons for a round can be issued only by its configured SV Node Operators.
-- SV Right Owner is managed by a single Party. Each of its Node assignments and beneficiaries can have different Parties provided for their rewards.
+- SV Rights Owner onboarding, offboarding, and weight updates via on-ledger governance votes.
+- The weights of any SV Rights Owners can be updated independently and in parallel.
+- SV Rights Owner can be assigned to several SV Node Operators and an SV Rights Owner’s reward coupons for a round can be issued only by its configured SV Node Operators.
+- SV Rights Owner is managed by a single Party. Each of its Node assignments and beneficiaries can have different Parties provided for their rewards.
 - The SV Node Operator now will issue coupons to all recipients according to the on-ledger beneficiary configuration.
-- SV Right Owners will be able to manage their own beneficiaries without requiring approvals, actions by SV node operators, or votes from other SVs.
+- SV Rights Owners will be able to manage their own beneficiaries without requiring approvals, actions by SV node operators, or votes from other SVs.
 - Migration from the existing to the new model will replace the legacy SV coupon creation flow.
 - Despite that, migration preserves continuity of SV rewards.
-- Escrowed weights are tracked on-ledger, explicitly under corresponding SV Right Owner.
+- Escrowed weights are tracked on-ledger, explicitly under corresponding SV Rights Owner.
 
 ### 2. Implementation Mechanics
 #### Introduction
-With this CIP, an SV Right Owner is represented on the ledger along with its reward weight, escrowed weights and beneficiaries.
+With this CIP, an SV Rights Owner is represented on the ledger along with its reward weight, escrowed weights and beneficiaries.
 In addition, we store the proportion of rewards each beneficiary should receive.
-To change the reward weight of an SV Right Owner, an SV vote is required.
-SV Right Owners can change their beneficiary configuration at will.
+To change the reward weight of an SV Rights Owner, an SV vote is required.
+SV Rights Owners can change their beneficiary configuration at will.
 
 This completely replaces the `approved-sv-id-values.yaml` off-ledger configuration.
 
-If a node operator is itself an SV Right Owner, it will also be represented as an SV Right Owner with its own nodes assigned.
-Its weight will be managed in the exact same way as all other SV Right Owners.
+If a node operator is itself an SV Rights Owner, it will also be represented as an SV Rights Owner with its own nodes assigned.
+Its weight will be managed in the exact same way as all other SV Rights Owners.
 
 After the migration to the new model, SV Nodes no longer have any weight associated with them directly.
 The `SvInfo.svRewardWeight` field is deprecated. See the Backwards Compatibility section for more information.
 
-#### SV Right Owner Management
-A dedicated UI will be built and provided as part of implementing this CIP, in a new dApp for SV Right Owners, so that an SV Right Owner administrator can:
+#### SV Rights Owner Management
+A dedicated UI will be built and provided as part of implementing this CIP, in a new dApp for SV Rights Owners, so that an SV Rights Owner administrator can:
 
-- View information about its SV Right Owner status
+- View information about its SV Rights Owner status
 - See its SV Node assignments
 - Manage its beneficiaries
 
 This is tied to choices in the Daml model.
-SV Right Owners must use a wallet with [CIP-0103 support](https://github.com/canton-foundation/cips/blob/main/cip-0103/cip-0103.md) to use this new UI.
+SV Rights Owners must use a wallet with [CIP-0103 support](https://github.com/canton-foundation/cips/blob/main/cip-0103/cip-0103.md) to use this new UI.
 
-Both the existing SV UI and Scan UI include information about SV Right Owners,
+Both the existing SV UI and Scan UI include information about SV Rights Owners,
 supported by an endpoint in the Scan API.
 
-The following actions that require a vote are added to the Daml model and the SV UI to manage SV Right Owners:
+The following actions that require a vote are added to the Daml model and the SV UI to manage SV Rights Owners:
 
-- Add (onboard) an SV Right Owner
-  - `DsoRules_AddSvRightOwner`
-- Update an SV Right Owner's reward weight or change its hosting SV Node
-  - `DsoRules_UpdateSvRightOwnerInfo`
-- Remove (offboard) an SV Right Owner
-  - `DsoRules_RemoveSvRightOwner`
-- Migrate the network to on-ledger SV Right Owners (once)
-  - `DsoRules_MigrateToOnLedgerSvRightOwners`
+- Add (onboard) an SV Rights Owner
+  - `DsoRules_AddSvRightsOwner`
+- Update an SV Rights Owner's reward weight or change its hosting SV Node
+  - `DsoRules_UpdateSvRightsOwnerInfo`
+- Remove (offboard) an SV Rights Owner
+  - `DsoRules_RemoveSvRightsOwner`
+- Migrate the network to on-ledger SV Rights Owners (once)
+  - `DsoRules_MigrateToOnLedgerSvRightsOwners`
 
 #### Coupon Creation
-SV Reward Coupons continue to be created by each SV Node on behalf of SV Right Owners hosted on that node for reward minting.
-One `SvRewardCoupon` per round will be created for each beneficiary of each SV Right Owner.
-If there is leftover weight, one is created for SV Right Owner's specified default beneficiary.
+SV Reward Coupons continue to be created by each SV Node on behalf of SV Rights Owners hosted on that node for reward minting.
+One `SvRewardCoupon` per round will be created for each beneficiary of each SV Rights Owner.
+If there is leftover weight, one is created for SV Rights Owner's specified default beneficiary.
 Additional unclaimed rewards are created using Escrowed Weights.
 
 `DsoRules` is extended with a choice, `DsoRules_ReceiveSvRewardCouponV2`, to create these coupons.
-A new `SvRightOwnerRewardState` contract tracks the reward collection state for the SV Right Owners to ensure
+A new `SvRightsOwnerRewardState` contract tracks the reward collection state for the SV Rights Owners to ensure
 no double-dipping happens.
 
-Within an SV Right Owner, the Daml model guarantees that each beneficiary gets at most one `SvRewardCoupon` per round, with the correct weight.
+Within an SV Rights Owner, the Daml model guarantees that each beneficiary gets at most one `SvRewardCoupon` per round, with the correct weight.
 Making sure that each such coupon actually gets created will _not_ be enforced by the Daml model.
-The responsibility for the timely creation of the coupons of an SV Right Owner lies solely with their hosting SV Node operator.
-In the case of an SV Node outage (or a malicious SV Node), no coupons are created for any of the SV Right Owners hosted on that SV Node or their beneficiaries.
+The responsibility for the timely creation of the coupons of an SV Rights Owner lies solely with their hosting SV Node operator.
+In the case of an SV Node outage (or a malicious SV Node), no coupons are created for any of the SV Rights Owners hosted on that SV Node or their beneficiaries.
 
 No UI changes are expected regarding coupon creation.
 
 #### Migration
-A new choice, `DsoRules.DsoRules_MigrateToOnLedgerSvRightOwners`, is provided to allow migration from the old model to the new.
+A new choice, `DsoRules.DsoRules_MigrateToOnLedgerSvRightsOwners`, is provided to allow migration from the old model to the new.
 
 This migration action will require a vote from SVs and will be made available in the SV UI.
 
-The migration argument will specify resulting SV Right Owners.
+The migration argument will specify resulting SV Rights Owners.
 There are several constraints for this operation,
 most importantly the weight of existing SV Node Operators must remain unchanged during migration.
 The migration will affect some technical on-ledger contracts, see [Backwards Compatibility section](#backwards-compatibility) for details.
 
-All participants that will become SV Right Owners will need to determine their Party that will be associated with on-ledger SV Right Owner.
-A proposed mapping based on the `approved-sv-id-values.yaml` to SV Right Owner model will be prepared and sent for review.
+All participants that will become SV Rights Owners will need to determine their Party that will be associated with on-ledger SV Rights Owner.
+A proposed mapping based on the `approved-sv-id-values.yaml` to SV Rights Owner model will be prepared and sent for review.
 As of this CIP this Party will be only responsible for beneficiary management.
 
 Other than software update, the migration does not require action to preserve existing reward-minting operations.
@@ -144,17 +144,17 @@ As SV Nodes no longer have any weight associated with them, the SV Node onboardi
 In the typical case of a new SV Node with some associated reward weight, the onboarding will be done in two steps:
 
 1. The SV Node is onboarded (with no weight attached to it).
-2. The SV Node Operator is also voted in as an SV Right Owner.
+2. The SV Node Operator is also voted in as an SV Rights Owner.
 
 The same two steps are required for complete offboarding.
 
 #### Changes to Escrowed Rewards
 
-The current escrowed rewards system, which uses a ghost-party setup configured off-ledger, will be replaced with explicit escrowed weights tracking under SV Right Owner.
-An SV Right Owner can have multiple escrowed weights per SV Node assignment.
+The current escrowed rewards system, which uses a ghost-party setup configured off-ledger, will be replaced with explicit escrowed weights tracking under SV Rights Owner.
+An SV Rights Owner can have multiple escrowed weights per SV Node assignment.
 Escrowed weights will be used to create unclaimed rewards in a manner that aligns with the logic of the current ghost-party setup.
 
-All changes to escrowed weights, including milestones, fulfillment, etc., will require a voted change to SV Right Owner structure.
+All changes to escrowed weights, including milestones, fulfillment, etc., will require a voted change to SV Rights Owner structure.
 
 #### Data Model
 
@@ -166,21 +166,21 @@ classDiagram
     class DsoRules {
         <<template>>
         svs : Map Party SvInfo
-        svRightOwners : Optional #40;Set Text#41;
-        DsoRules_UpdateSvRightOwnerBeneficiaries(name, baseInfo, newInfo, rightOwnerParty)
+        svRightsOwners : Optional #40;Set Text#41;
+        DsoRules_UpdateSvRightsOwnerBeneficiaries(name, baseInfo, newInfo, rightsOwnerParty)
     }
-    class SvRightOwner {
+    class SvRightsOwner {
         <<template>>
         dso : Party
         name : Text
-        info : SvRightOwnerInfo
+        info : SvRightsOwnerInfo
     }
     class SvRightsOwnerKey {
         dso : Party
         name : Text
     }
-    class SvRightOwnerInfo {
-        rightOwnerParty : Party
+    class SvRightsOwnerInfo {
+        rightsOwnerParty : Party
         svNodeAssignments : TextMap SvNodeAssignment
     }
     class SvNodeAssignment {
@@ -224,10 +224,10 @@ classDiagram
         svRightsOwnerName : Text
         svNodeAssignmentId : Text
     }
-    DsoRules ..> SvRightOwner : owner names
-    SvRightOwner -- SvRightsOwnerKey : key
-    SvRightOwner *-- SvRightOwnerInfo
-    SvRightOwnerInfo *-- "1..n" SvNodeAssignment : keyed by a stable id, at most one per SV node
+    DsoRules ..> SvRightsOwner : owner names
+    SvRightsOwner -- SvRightsOwnerKey : key
+    SvRightsOwner *-- SvRightsOwnerInfo
+    SvRightsOwnerInfo *-- "1..n" SvNodeAssignment : keyed by a stable id, at most one per SV node
     SvNodeAssignment *-- "0..20" EscrowBeneficiary : part of rewardWeight, set by vote
     SvNodeAssignment *-- "0..20" BeneficiaryInfo : share of rewardWeight minus escrow
     SvNodeAssignment ..> DsoRules : svNodeName is an SV in svs
@@ -239,15 +239,15 @@ classDiagram
 
 ## Motivation
 
-Keeping SV Right Owner weights completely off-ledger has several problems:
+Keeping SV Rights Owner weights completely off-ledger has several problems:
 
-- Onboarding, offboarding, or changing the weight of an SV Right Owner is a laborious process. It requires a vote to change the SV Node's weight, followed by an off-ledger configuration change on that SV Node.
-- Onboarding, offboarding, or changing the weight of an SV Right Owner can only happen sequentially for each SV Node.
+- Onboarding, offboarding, or changing the weight of an SV Rights Owner is a laborious process. It requires a vote to change the SV Node's weight, followed by an off-ledger configuration change on that SV Node.
+- Onboarding, offboarding, or changing the weight of an SV Rights Owner can only happen sequentially for each SV Node.
   We have to wait for a vote to conclude before requesting another SV Node weight change.
-- Full trust in SV Nodes is required to manage their SV Right Owners. Each SV Node can arbitrarily change the distribution of its reward allocation every round.
-- SV Right Owners have to depend on their SV Node to change its off-ledger configuration when managing beneficiaries.
-- Further developments that rely on SV Right Owner weight are currently hard to implement (e.g., weighted voting or [automatic SV underlock enforcement](https://github.com/canton-foundation/cips/blob/main/cip-0127/cip-0127.md#automatic-enforcement-of-sv-underlocking)).
-- SV Right Owners and their weights are not visible publicly in block explorers and in Scan APIs.
+- Full trust in SV Nodes is required to manage their SV Rights Owners. Each SV Node can arbitrarily change the distribution of its reward allocation every round.
+- SV Rights Owners have to depend on their SV Node to change its off-ledger configuration when managing beneficiaries.
+- Further developments that rely on SV Rights Owner weight are currently hard to implement (e.g., weighted voting or [automatic SV underlock enforcement](https://github.com/canton-foundation/cips/blob/main/cip-0127/cip-0127.md#automatic-enforcement-of-sv-underlocking)).
+- SV Rights Owners and their weights are not visible publicly in block explorers and in Scan APIs.
 - Realizing escrowed rewards also requires off-ledger configuration.
 
 This proposal solves all of these issues and provides a strong base for further developments involving SV weight and rewards.
@@ -256,7 +256,7 @@ This proposal solves all of these issues and provides a strong base for further 
 
 This approach is broadly in line with existing conventions, reuses what exists as much as possible, and is almost fully backward compatible with an easy migration path.
 
-The possibility of storing SV Right Owner information in `DsoRules` itself, rather than having separate contracts, was considered.
+The possibility of storing SV Rights Owner information in `DsoRules` itself, rather than having separate contracts, was considered.
 This has the disadvantage of increasing contention for `DsoRules`, which might become significant if,
 for example, further developments around automated weight updates become a reality.
 
@@ -273,10 +273,10 @@ The implementation affects the existing system only after a migration is voted o
 ### Data model
 
 The `SvInfo.svRewardWeight` field is deprecated. It will be set to 0 during migration and then required to be 0 afterward.
-It is being replaced with `SvNodeAssignment.rewardWeight`, which will be part of `SvRightOwnerInfo`.
-Multiple weights can exist for a single Right Owner, one per node assignment.
+It is being replaced with `SvNodeAssignment.rewardWeight`, which will be part of `SvRightsOwnerInfo`.
+Multiple weights can exist for a single Rights Owner, one per node assignment.
 
-The choice `DsoRules_UpdateSvRewardWeight` is replaced by `DsoRules_UpdateSvRightOwnerInfo`.
+The choice `DsoRules_UpdateSvRewardWeight` is replaced by `DsoRules_UpdateSvRightsOwnerInfo`.
 After the migration, the old choice will be refused.
 
 In addition, the `svRewardWeight` parameter is deprecated in the following choices:
@@ -285,19 +285,19 @@ In addition, the `svRewardWeight` parameter is deprecated in the following choic
 
 This parameter will be required to be 0. An error message will instruct to set reward weights using new choices.
 
-As a consequence, references in CIP-0111 to `Update Sv Reward Weight` should be understood as updates to `SvRightOwnerInfo` after the migration defined in this proposal is complete.
+As a consequence, references in CIP-0111 to `Update Sv Reward Weight` should be understood as updates to `SvRightsOwnerInfo` after the migration defined in this proposal is complete.
 
 Moreover, the existing SV onboarding flow will be affected by migration. Any onboarding with a nonzero `SvInfo.svRewardWeight` will be rejected.
 
 ### Rewards
-The introduction of `SvRightOwner` preserves the existing reward system. However, the Daml reward-creation choice is changing:
+The introduction of `SvRightsOwner` preserves the existing reward system. However, the Daml reward-creation choice is changing:
 `DsoRules_ReceiveSvRewardCoupon` is replaced by `DsoRules_ReceiveSvRewardCouponV2`.
 For SV Node Operators, up-to-date software will be required after migration to continue minting coupons.
 
 #### SV Reward State
 
 `SvRewardSate` will be replaced by a new state tracking contract `SvRightsOwnerRewardState`.
-SV Right Owner will have one State for each of its SV Node assignment.
+SV Rights Owner will have one State for each of its SV Node assignment.
 Their use in reward process remains otherwise unchanged.
 Existing reward states will be replaced during migration.
 
