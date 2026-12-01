@@ -241,7 +241,7 @@ Resolution MUST respect Canton privacy and authorization and MUST be bounded by 
 
 ### Interface-qualified choices
 
-An exercise definition MAY identify the interface a choice implements, in addition to the choice name. One choice name can implement more than one interface. In the token standards, transfer and allocation are cases of this. The interface entry also tells the wallet which interface to explain.
+An exercise definition MAY identify the `interface` a choice implements, in addition to the choice name. One choice name can implement more than one interface. In the token standards, transfer and allocation are cases of this. The interface entry also tells the wallet which interface to explain.
 
 ```json
 "exercises": [
@@ -260,7 +260,8 @@ An exercise definition MAY identify the interface a choice implements, in additi
 ]
 ```
 
-The interface is identified by `moduleName` and `entityName` only. Its package ID is implied by the template’s package ID and MUST NOT be given separately. When a choice declares an interface, the wallet MUST check that declaration and MUST NOT fall back to a match on choice name alone.
+The interface can be identified by `moduleName` and `entityName`, and optionally a `packageId`. 
+If the `packageId` is present, the wallet MUST match the packageId in the given choice node of the transaction, in addition to its module and entity name.
 
 ### Field formatting
 
