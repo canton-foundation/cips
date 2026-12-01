@@ -3,7 +3,7 @@
 <pre>
  CIP: TBD
  Title: Clear Signing
- Author: Marc Juchli (Digital Asset)
+ Author: Marc Juchli (Digital Asset), Alex Munch-Hansen (Blockdaemon)
  Status: Draft
  Type: Standards Track
  Created: 2026-11-23
