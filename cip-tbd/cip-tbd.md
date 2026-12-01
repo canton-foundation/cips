@@ -26,7 +26,7 @@ This CIP is licensed under CC0-1.0: [Creative Commons CC0 1.0 Universal](https:/
 
 ## Motivation
 
-Canton transactions are prepared as trees of contract creates and choice exercises. That representation is machine-readable, but wallets today parse and display it as package and template identifiers, contract IDs, choice names, and typed arguments. Users have to read implementation details in order to understand what they are authorizing.
+Canton transactions are prepared as trees comprised of nodes each being contract creates, choice exercises or information fetches. That representation is machine-readable, but wallets today parse and display it as package and template identifiers, contract IDs, choice names, and typed arguments. Users have to read implementation details in order to understand what they are authorizing.
 
 The Canton Clear Signing Descriptor is shared presentation metadata for one exact template. Wallets can apply it without built-in knowledge of every application. A raw exercise node can instead be shown as ”Transfer 100 CC to Alice”, with fields for the asset, amount, recipient, and relevant contract.
 
