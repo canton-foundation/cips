@@ -106,19 +106,20 @@ The following actions that require a vote are added to the Daml model and the SV
   - `DsoRules_MigrateToOnLedgerSvRightsOwners`
 
 #### Coupon Creation
-SV Reward Coupons continue to be created by each SV Node on behalf of SV Rights Owners hosted on that node for reward minting.
-One `SvRewardCoupon` per round will be created for each beneficiary of each SV Rights Owner.
-If there is leftover weight, one is created for SV Rights Owner's specified default beneficiary.
-Additional unclaimed rewards are created using Escrowed Weights.
+SV Reward Coupons continue to be created by each SV Node, now for the SV Rights Owner assignments on that SV Node.
+Each round, one `SvRewardCoupon` is created for each beneficiary and each escrow beneficiary of an assignment.
+If there is leftover weight, one is created for the assignment's default beneficiary.
+Escrow coupons are expected to expire unclaimed, see [Changes to Escrowed Rewards](#changes-to-escrowed-rewards).
 
 `DsoRules` is extended with a choice, `DsoRules_ReceiveSvRewardCouponV2`, to create these coupons.
-A new `SvRightsOwnerRewardState` contract tracks the reward collection state for the SV Rights Owners to ensure
+A new `SvRightsOwnerRewardState` contract, one per assignment, tracks the reward collection state to ensure
 no double-dipping happens.
 
-Within an SV Rights Owner, the Daml model guarantees that each beneficiary gets at most one `SvRewardCoupon` per round, with the correct weight.
+For each assignment, the Daml model guarantees that its coupons are created at most once per round, with the correct weights.
 Making sure that each such coupon actually gets created will _not_ be enforced by the Daml model.
-The responsibility for the timely creation of the coupons of an SV Rights Owner lies solely with their hosting SV Node operator.
-In the case of an SV Node outage (or a malicious SV Node), no coupons are created for any of the SV Rights Owners hosted on that SV Node or their beneficiaries.
+The responsibility for the timely creation of the coupons of an assignment lies solely with its SV Node operator.
+In the case of an SV Node outage (or a malicious SV Node), no coupons are created for the assignments on that SV Node;
+the SV Rights Owner's assignments on other SV Nodes are not affected.
 
 No UI changes are expected regarding coupon creation.
 
