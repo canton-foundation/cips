@@ -293,14 +293,14 @@ Moreover, the existing SV onboarding flow will be affected by migration. Any onb
 ### Rewards
 The introduction of `SvRightsOwner` preserves the existing reward system. However, the Daml reward-creation choice is changing:
 `DsoRules_ReceiveSvRewardCoupon` is replaced by `DsoRules_ReceiveSvRewardCouponV2`.
-For SV Node Operators, up-to-date software will be required after migration to continue minting coupons.
+For SV Node Operators, up-to-date software will be required after migration to continue creating coupons.
 
 #### SV Reward State
 
-`SvRewardSate` will be replaced by a new state tracking contract `SvRightsOwnerRewardState`.
-SV Rights Owner will have one State for each of its SV Node assignment.
+`SvRewardState` will be replaced by a new state tracking contract `SvRightsOwnerRewardState`.
+SV Rights Owner will have one State for each of its SV Node assignments.
 Their use in reward process remains otherwise unchanged.
-Existing reward states will be replaced during migration.
+The migration copies the reward state of each SV Node to every assignment on that SV Node, so no round is skipped or rewarded twice.
 
 ## Reference implementation
 
