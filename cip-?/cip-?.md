@@ -148,6 +148,7 @@ In the typical case of a new SV Node with some associated reward weight, the onb
 2. The SV Node Operator is also voted in as an SV Rights Owner.
 
 The same two steps are required for complete offboarding.
+Offboarding only the SV Node does not remove the SV Rights Owner assignments on it: they get no coupons until a vote moves them to another SV Node or removes them.
 
 #### Changes to Escrowed Rewards
 
