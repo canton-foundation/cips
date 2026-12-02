@@ -272,7 +272,7 @@ The implementation affects the existing system only after a migration is voted o
 
 ### Data model
 
-The `SvInfo.svRewardWeight` field is deprecated. It will be set to 0 during migration and then required to be 0 afterward.
+The `SvInfo.svRewardWeight` field is deprecated. The migration sets it to 0 for every SV Node, in the same transaction that creates the SV Rights Owners, and it is required to be 0 afterward.
 It is being replaced with `SvNodeAssignment.rewardWeight`, which will be part of `SvRightsOwnerInfo`.
 Multiple weights can exist for a single Rights Owner, one per node assignment.
 
