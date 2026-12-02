@@ -47,17 +47,17 @@ rect { stroke-width: 0.5; }
 <text class="th" x="500.0" y="71.0">One price contract</text>
 <text class="ts" x="500.0" y="90.0">signed by the oracle, read by everyone</text>
 </g>
-<g class="seen"><rect x="360" y="170" width="80" height="48" rx="8"/>
+<g class="seen"><rect x="353" y="170" width="94" height="48" rx="8"/>
 <text class="th" x="400.0" y="185.0">A</text>
 <text class="ts" x="400.0" y="204.0">reads the price</text>
 </g>
 <line x1="400" y1="167" x2="400" y2="107" class="arr" marker-end="url(#arrow)"/>
-<g class="seen"><rect x="460" y="170" width="80" height="48" rx="8"/>
+<g class="seen"><rect x="453" y="170" width="94" height="48" rx="8"/>
 <text class="th" x="500.0" y="185.0">B</text>
 <text class="ts" x="500.0" y="204.0">reads the price</text>
 </g>
 <line x1="500" y1="167" x2="500" y2="107" class="arr" marker-end="url(#arrow)"/>
-<g class="seen"><rect x="560" y="170" width="80" height="48" rx="8"/>
+<g class="seen"><rect x="553" y="170" width="94" height="48" rx="8"/>
 <text class="th" x="600.0" y="185.0">C</text>
 <text class="ts" x="600.0" y="204.0">reads the price</text>
 </g>

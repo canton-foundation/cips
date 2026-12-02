@@ -142,14 +142,16 @@ happens in **rounds**: each round is a `Round` contract holding a round
 number, a fixing time and a commitment to the data, never the data itself.
 The chain of rounds is driven by one live `RoundHead` contract per data
 set, consumed and re-created on every publication, which is what makes
-round numbers unique. The data of a round is published as a **capsule**, a
-`Capsule` contract carrying the data point, the oracle's signed payload and
-the license under which it was created. **Licenses** are `License`
-contracts: the root license belongs to the publishing party, and every
-sublicense to the licensee it was created for. A license owner distributes
-by deriving a new capsule, with the same content, for its own clients. A
-license may name a `LicenseDelegate`, the extension point through which a
-deployment adds behaviour such as accounting.
+round numbers unique; the feed's readers follow the chain through a
+`RoundPointer`, which names the latest round. The data of a round is
+published as a **capsule**, a `Capsule` contract carrying the data point,
+the oracle's signed payload and the license under which it was created.
+**Licenses** are `License` contracts: the root license belongs to the
+publishing party, and every sublicense to the licensee it was created for.
+A license owner distributes by deriving a new capsule, with the same
+content, for its own clients. A license may name a `LicenseDelegate`, the
+extension point through which a deployment adds behaviour such as
+accounting.
 
 ![The contracts of one data set with their signatories and observers; above
 the line those the operator signs or observes, below it the distributed
@@ -174,7 +176,7 @@ The standard refers to parties by role. One party may hold several roles.
 | Licensee | A party a license entitles to create a sublicense from it. On the root license, also the audience of every root capsule. |
 | Client | A party a capsule is distributed to. |
 | Consumer | A client that verifies a capsule before acting on it. |
-| Auditors | In the reference implementation, parties that co-sign the definition, the head and the rounds, so that the operator cannot archive the definition or the head, fork the chain or mint a round alone, and retires a round only through `Round_Archive`; they may pause publication. Not named by the interfaces. |
+| Auditors | In the reference implementation, parties that co-sign the definition, the head, the round pointer and the rounds, so that the operator cannot archive the definition or the head, fork the chain or mint a round alone, and retires a round only through `Round_Archive`; they may pause publication. Not named by the interfaces. |
 
 The privacy goal is stated in terms of these roles: **the operator learns
 who holds a license and who publishes rounds; it does not learn who
@@ -187,10 +189,10 @@ consumes, or how much any distributor distributes.**
 [Canton Data Standard](https://github.com/kaikodata/canton-data-standard)
 packages `canton-data-standard-utils-v1` (for `AnyValue`) and
 `canton-data-standard-datapoint-v1` (for `PublishedDataPoint`), version
-0.3.0. It defines seven interfaces and the shared types below, and no
+0.3.0. It defines eight interfaces and the shared types below, and no
 executable code: every choice body is a single call of an interface method,
-except `Round_Fetch`, which checks the round's signatories and returns its
-view.
+except `Round_Fetch` and `RoundPointer_Fetch`, which check their contract's
+signatories and return its view.
 
 ```haskell
 data CapsuleContent = CapsuleContent with
@@ -298,8 +300,8 @@ contract per definition.
 ```haskell
 data RoundHeadView = RoundHeadView with
     definition : ContractId DataDefinition
-    round : ContractId Round   -- the latest round; a pointer, may be retired
-    roundNumber : Int          -- the latest round's number
+    roundPointer : ContractId RoundPointer   -- the pointer at the latest round
+    roundNumber : Int                        -- the latest round's number
     isPaused : Bool
 
 choice RoundHead_CreateRound : CreateRoundResult   -- consuming
@@ -310,27 +312,30 @@ An implementation of `RoundHead_CreateRound` MUST: consume the head, so that
 two concurrent publications are a double spend and the loser creates nothing;
 give the new round the previous number plus one and
 `content.dataPoint.publishedAt` as its timestamp; fail unless that fixing time
-is strictly greater than the previous round's; obtain the verdict of
-`Verifier_Verify` from the definition's canonical verifier for the new
-capsule's view, fail on `Rejected`, and record the returned `dataHash` in the
-round; obtain the verdict of `Verifier_VerifyFreshness` with ledger time as
-`asOf` and fail on `Failed`; obtain the verdict of `Verifier_VerifyRound` for
-the new capsule's view and the round about to be created, `attestation`
-included, fail on `Failed` and record `attestation` in the round, so that a
-round on the ledger always passes the check; fail while `isPaused`; create the
-root capsule with `content` unchanged, signed by the operator, with the
-operator as `distributor`; and fail unless `content.license` is a license of
-this definition owned by the operator and signed by it. The authority to sign
-the round and the root capsule flows from the head, not from the caller, so
-that publication is open to any party the implementation admits. The head
-carries the latest round's number and fixing time itself, so a publication
-depends on no round's existence and retiring one never stops the chain. An
-observer of the head is an informee of every publication, since the head is
-consumed, and witnesses the root capsule with it: the head's observers MUST be
-within the root capsule's audience, and the readers observe the rounds, not the
-head. Who signs the head and the rounds, how publication is paused and who
-observes the root capsule are left open; a reader that is to tell a pause from
-an outage is told by a contract of its own, since it does not see the head.
+is strictly greater than the previous round's; exercise the choice
+`Verifier_Verify` on the definition's canonical verifier with the new capsule's
+view, fail on `Rejected`, and record the returned `dataHash` in the round;
+exercise the choice `Verifier_VerifyFreshness` with ledger time as `asOf` and
+fail on `Failed`; exercise the choice `Verifier_VerifyRound` with the new
+capsule's view and the round about to be created, `attestation` included, fail
+on `Failed` and record `attestation` in the round, so that a round on the
+ledger always passes the check; fail while `isPaused`; archive the round
+pointer and create its successor at the new round (3.8); create the root
+capsule with `content` unchanged, signed by the operator, with the operator as
+`distributor`; and fail unless `content.license` is a license of this
+definition owned by the operator and signed by it. The authority to sign the
+round and the root capsule flows from the head, not from the caller, so that
+publication is open to any party the implementation admits. The head carries
+the latest round's number and fixing time itself, so a publication depends on
+no round's existence and retiring one never stops the chain. An observer of the
+head is an informee of every publication, since the head is consumed, and
+witnesses the root capsule with it: the head's observers MUST be within the
+root capsule's audience, and the readers observe the rounds and the round
+pointer, not the head. Who signs the head and the rounds, how publication is
+paused and who observes the root capsule are left open; whatever pauses or
+resumes the head MUST re-create the round pointer with the head's new
+`isPaused` in the same transaction (3.8), which is how a reader, who does not
+see the head, tells a pause from an outage.
 
 #### 3.4 `Round`
 
@@ -468,6 +473,47 @@ participant a confirming party of every distribution; one signed by the
 operator defeats the privacy goal. The licensees of every license that
 names a delegate MUST observe the delegate.
 
+#### 3.8 `RoundPointer`
+
+What the feed's readers see of the head: the latest round, its number and
+whether publication is suspended. One live contract per definition. A
+reader reads it as it reads the rounds and learns which round is the latest
+without observing the head.
+
+```haskell
+data RoundPointerView = RoundPointerView with
+    definition : ContractId DataDefinition
+    round : ContractId Round   -- the latest round; may be retired
+    roundNumber : Int          -- the latest round's number
+    isPaused : Bool            -- as on the head
+
+nonconsuming choice RoundPointer_Fetch : RoundPointerView
+  with
+    actor : Party
+    signatories : [Party]   -- the parties the caller requires of the pointer
+```
+
+A deployment MUST keep exactly one live pointer per definition, created with
+the definition at the genesis round and replaced only by
+`RoundHead_CreateRound`, with one at the round that publication creates, and
+by a pause or a resume, with one at the same round, so that the pointer's
+`isPaused` equals the head's. The pointer MUST be visible to the readers,
+MUST NOT carry the data and MUST be signed by the parties that sign the
+feed's rounds, which is how a reader tells it, as it tells a round (section
+5, check 5), from a pointer anybody else created; the same parties may sign
+the pointers of several feeds, so a reader and a caller of
+`RoundPointer_Fetch` alike hold the view's `definition` to the one they
+pinned. Archiving the pointer and creating one take the authority of all its
+signatories, which flows from the head. Its observers witness everything
+beneath an exercise that consumes it, a contract fetched there included, so
+an implementation MUST consume the pointer only by archiving it, which has
+nothing beneath it. `RoundPointer_Fetch` returns the view inside a
+transaction to any party that can see the pointer, by observation or by
+explicit disclosure, and fails unless the parties the caller names are
+exactly its signatories; only the live pointer can be exercised, so the view
+is of the latest round when the transaction runs. The pointer's signatories
+confirm the exercise and learn of it; its observers do not.
+
 ### 4. Privacy rules
 
 Canton informs a party of a transaction node when the party is a
@@ -493,8 +539,9 @@ contract a consuming exercise archives. The rules follow.
 5. **Nothing on the consumption path touches a contract the operator
    signs.** The operator is informed of a round's existence, which it
    created, and of nothing downstream. The one exception is the consumer's
-   own choice: a transaction that exercises `Round_Fetch` informs the
-   round's signatories (section 5).
+   own choice: a transaction that exercises `Round_Fetch` or
+   `RoundPointer_Fetch` informs the signatories of the round or of the
+   pointer (section 5).
 6. **Disclosure informs the recipient only.** A publisher that does not
    observe the head can be shown the contracts a publication touches; a
    client can be shown the license a capsule names. Neither creates a
@@ -503,7 +550,8 @@ contract a consuming exercise archives. The rules follow.
    The head's observers see every publication, root capsule included
    (3.3); a round is consumed only by `Round_Archive`, and an
    implementation MUST NOT do beneath it anything the readers may not see
-   (3.4).
+   (3.4); the round pointer is consumed only by its archival in a
+   publication, a pause or a resume, which has nothing beneath it (3.8).
 8. **Stakeholders see each other.** Every stakeholder of a contract sees
    its full signatory and observer lists, and the hosting of a party is
    visible to the whole synchronizer. A deployment SHOULD make the readers
@@ -576,19 +624,24 @@ The checks establish that a capsule is the content of its round and that the
 round is fresh, not that it is the round a transaction was meant to use:
 freshness admits every round of its window. A contract that lets one party
 settle on a capsule SHOULD fix the round by a rule its parties agreed, a round
-number, a fixing time, or the first round fixed at or after a time, and hold
-the round's view to it.
+number, a fixing time, the first round fixed at or after a time, or the latest
+round, and hold the round's view to it. The latest round is the one the round
+pointer of the pinned definition names: the contract takes the pointer inside
+the transaction through `RoundPointer_Fetch` and holds the `definition` of the
+view it returns to the one the parties pinned. It costs what `Round_Fetch`
+costs: the pointer's signatories confirm the exercise and learn who settled and
+when.
 
 ### 6. The publisher's procedure
 
 A publication is one exercise of `RoundHead_CreateRound` on the current
 head. Every contract the transaction uses MUST be visible to the
 submitter's participant, whatever authority the choice carries; in the
-reference implementation these are the head, the canonical verifier and
-the root license, so publication is open to whoever sees all three, by
-observation or by explicit disclosure. A publisher that loses the race on the
-head gets a failed submission, nothing is created, and it retries on the new
-head.
+reference implementation these are the head, the round pointer, the
+canonical verifier and the root license, so publication is open to whoever
+sees all four, by observation or by explicit disclosure. A publisher that
+loses the race on the head gets a failed submission, nothing is created,
+and it retries on the new head.
 
 Where the definition's verifier names attestation keys, the publisher passes an
 attestation with the content: signatures over the round about to be created,
@@ -611,9 +664,9 @@ head or a stale fixing, shows nothing.
 
 - **A deployment** conforms when it runs, for each data set, one
   `DataDefinition`, one `Verifier` the definition points to, a chain of
-  `RoundHead` and `Round` contracts, and `License` and `Capsule`
-  contracts, all satisfying section 3. It MAY add contracts, choices and
-  fields beyond the interfaces.
+  `RoundHead` and `Round` contracts with one `RoundPointer`, and `License`
+  and `Capsule` contracts, all satisfying section 3. It MAY add contracts,
+  choices and fields beyond the interfaces.
 - **A verifier** conforms when its template implements `Verifier` under
   3.2.
 - **A consumer** conforms when it accepts a capsule only after the checks
@@ -658,7 +711,8 @@ settlement contract needs to know is in the views and the choices. A
 deployment may replace any template of the reference implementation and
 remain conforming. The price is that the interface package is frozen for
 its version; the executable code is kept out of it so that it can be
-upgraded, the check of signatories in `Round_Fetch` aside.
+upgraded, the check of signatories in `Round_Fetch` and
+`RoundPointer_Fetch` aside.
 
 **Views, never contract ids, on the verification path.** This is the
 single rule from which the privacy guarantee follows. A verifier that
@@ -846,17 +900,19 @@ the tag this proposal refers to: TODO.
 
 The repository contains the interface package `caps-api-core-v1`, a
 reference implementation `caps-core` generic over the oracle (templates for
-the definition and its bootstrap proposal, the head, the round, the license
-and the capsule), two verifiers (`caps-verifier-redstone` for payloads
-signed by RedStone oracle nodes, verified by the RedStone Daml SDK, and
-`caps-verifier-datastandard` for data signed in the Canton Data Standard's
-own envelope, verified by its codecs), an extended set of license kinds and
-an accounting delegate as examples of extensions, archivers for capsules
-and for rounds that apply one retention rule, and a Daml Script test suite
-covering bootstrap, publication and its rejections, the round attestation,
-the race on the head, pause, distribution by view and by id, sublicensing,
-revocation, round retirement, a settlement held to an agreed fixing and
-every visibility claim of section 4. The
+the definition and its bootstrap proposal, the head, the round pointer, the
+round, the license and the capsule), two verifiers
+(`caps-verifier-redstone` for payloads signed by RedStone oracle nodes,
+verified by the RedStone Daml SDK, and `caps-verifier-datastandard` for
+data signed in the Canton Data Standard's own envelope, verified by its
+codecs), an extended set of license kinds and an accounting delegate as
+examples of extensions, archivers for capsules and for rounds that apply
+one retention rule, a merger that folds old rounds into a tree as an
+alternative to the round archiver, and a Daml Script test suite covering
+bootstrap, publication and its rejections, the round attestation, the race
+on the head, the round pointer, pause, distribution by view and by id,
+sublicensing, revocation, round retirement and merging, a settlement held
+to an agreed fixing and every visibility claim of section 4. The
 documentation includes the full specification, the data model, consumer
 and implementer guides, the handoffs outside the ledger, the governance
 variants, the costs of a deployment and the threat model.
@@ -880,5 +936,12 @@ licensed under Apache-2.0.
   carries; sections 6 and 8 and the rationale on the attestation.
 - 2026-11-18: the readers party, `Round_Fetch`, the rule on signatories,
   which round a settlement uses, and Canton Data Standard 0.3.0.
+- 2026-11-23: the round pointer: `RoundPointer` with `RoundPointer_Fetch`,
+  the head's view names the pointer in place of the round, the readers read
+  a pause from the pointer, and the latest round as a rule a settlement may
+  hold a round to.
+- 2026-12-02: the head exercises the choices of the canonical verifier, and
+  the reference implementation gains a round merger as an alternative to the
+  round archiver.
 
 [repo]: https://github.com/redstone-finance/canton-access-privacy-standard-public
