@@ -25,10 +25,10 @@ to cover the cost of protocol-mandated traffic (ACS commitments, confirmation re
 This CIP proposes to lower the free traffic rate to a 100 KB [burst](#free-traffic-mechanics) that refills every 18 days, i.e., $10 of free traffic per month per validator,
 and to serve these purposes through alternative mechanisms:
 
-1. On MainNet, validator onboarding traffic can already be [purchased using token standard wallets](https://docs.canton.network/global-synchronizer/deployment/synchronizer-traffic#buying-traffic-with-a-token-standard-transfer).
+1. On MainNet, validator onboarding traffic can already be [purchased in Canton Coin (CC) using token standard wallets](https://docs.canton.network/global-synchronizer/deployment/synchronizer-traffic#buying-traffic-with-a-token-standard-transfer).
 2. Protocol-mandated traffic is made free, but rate-limited to prevent abuse.
 3. The lower free traffic rate pays for a validator's [background traffic](#sizing-the-free-traffic-rate), i.e., the traffic it needs to stay operational and to upgrade Splice.
-4. On TestNet, the foundation offers a traffic faucet for validator operators.
+4. On TestNet, the Canton Foundation offers a traffic faucet for validator operators.
 5. On DevNet, the free traffic rate stays as it is, so that the automated tests that spin up new validator nodes keep working as-is.
 
 ## Motivation
@@ -41,7 +41,7 @@ The current free traffic rate is misaligned with the tokenomics in three ways:
   This dilutes the rewards of apps with real utility,
   contrary to the goal of app rewards: to incentivize useful activity.
   Lowering the free traffic rate to what a validator's background traffic needs bounds this incentive to about $10 per month per validator,
-  without having to tell farming apart from real usage.
+  without having to distinguish farming from real usage.
 - **Unpriced resource usage.**
   Free traffic consumes sequencer capacity but burns no CC:
   up to \$0.7M per day at full usage at a price of 60 \$/MB.
@@ -84,10 +84,10 @@ which is meant to pay for the validator's background traffic
 
 #### Traffic Faucet on TestNet
 
-The foundation offers a traffic faucet on TestNet:
+The Foundation offers a traffic faucet on TestNet:
 a UI where validator operators request traffic purchases for their validators.
 Using this faucet mirrors the use of a token standard wallet on MainNet.
-The foundation pays for these purchases with TestNet CC, typically from its own SV rewards.
+The Foundation pays for these purchases with TestNet CC, typically from its own SV rewards.
 
 The faucet is provided because acquiring TestNet CC can be more difficult than getting access to real CC.
 
@@ -104,7 +104,7 @@ Change validator nodes so that they send their [status reports](#validator-statu
 The rollout applies to MainNet and TestNet; DevNet is unchanged.
 
 1. **After CIP acceptance:**
-   the foundation builds the [traffic faucet](#traffic-faucet-on-testnet) and offers it on TestNet.
+   the Foundation arranges for a [traffic faucet](#traffic-faucet-on-testnet) to be built, and offers it on TestNet.
 2. **On TestNet, once the logical synchronizer upgrade (LSU) to PV38 has completed
    and the traffic faucet is available:**
    the SVs use the "*Set Amulet Rules Configuration*" vote proposal form,
