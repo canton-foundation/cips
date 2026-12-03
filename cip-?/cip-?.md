@@ -111,9 +111,9 @@ and move the SV Rights Owner to a new party, e.g. to rotate its keys (`DsoRules_
 
 #### Coupon Creation
 SV Reward Coupons continue to be created by each SV Node, now for the SV Rights Owner assignments on that SV Node.
-Each round, one `SvRewardCoupon` is created for each beneficiary and each escrow beneficiary of an assignment.
-If there is leftover weight, one is created for the assignment's default beneficiary.
-Escrow coupons are expected to expire unclaimed, see [Changes to Escrowed Rewards](#changes-to-escrowed-rewards).
+Each round, one `SvRewardCoupon` is created for each party that receives part of an assignment's weight:
+its escrow beneficiaries, its beneficiaries and, for any leftover weight, its default beneficiary.
+Escrow coupons are expected to expire unclaimed (see [Changes to Escrowed Rewards](#changes-to-escrowed-rewards)).
 
 `DsoRules` is extended with a choice, `DsoRules_ReceiveSvRewardCouponV2`, to create these coupons.
 A new `SvRightsOwnerRewardState` contract, one per assignment, tracks the reward collection state to ensure
@@ -239,7 +239,7 @@ classDiagram
     SvNodeAssignment ..> DsoRules : svNodeName is an SV in svs
     SvNodeAssignment ..> SvRightsOwnerRewardState : one per assignment, kept when it moves
     SvRightsOwnerRewardState -- SvRightsOwnerRewardStateKey : key
-    SvNodeAssignment ..> SvRewardCoupon : each round, one per beneficiary and escrow beneficiary
+    SvNodeAssignment ..> SvRewardCoupon : each round, one per receiving party
     SvRewardCoupon ..> UnclaimedReward : escrow coupons expected to expire unclaimed
 ```
 
