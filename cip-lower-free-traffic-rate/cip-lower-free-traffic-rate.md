@@ -143,6 +143,11 @@ The costs of Daml transactions were read from the traffic summaries reported by 
 the costs of Canton protocol messages and topology transactions were read from the participants' logs.
 The actual costs vary with the size of the payload and the number of recipients,
 so the numbers below should be read as indicative.
+Where measurements of the same transaction differed between test setups, the tables list the largest measured cost.
+
+> **Note:** The test network runs a single SV node, whereas MainNet currently has 13.
+> Transactions involving the DSO party, e.g., all amulet transactions, are sent to all SV nodes hosting it,
+> so their cost on MainNet is likely higher by some percentage than the numbers below.
 
 ##### Protocol-Mandated Messages Made Free by This CIP
 
@@ -182,6 +187,7 @@ reward collection pays for itself.
 | Party allocation (`PartyToParticipant`) | 0.45–0.47 KB | $0.03 |
 | External party key registration (`PartyToKeyMapping`) | 0.42–0.44 KB | $0.03 |
 | Namespace delegation (`NamespaceDelegation`) | 0.40 KB | $0.02 |
+| Synchronizer trust certificate (`SynchronizerTrustCertificate`) | 0.45 KB | $0.03 |
 | Package vetting (`VettedPackages`) | 2.4–7.3 KB, depending on the number of vetted packages | $0.14–$0.44 |
 
 ##### Onboarding a New Validator
@@ -192,12 +198,12 @@ The validator node did not send a status report during the measurement.
 
 | Step | Traffic cost | $-cost |
 |---|---|---|
-| Start the validator node: vet the Splice packages (2 vetting changes: 2.7 + 7.2 KB), allocate the validator party (0.46 KB), install the validator's wallet (`WalletAppInstall`: 2.9 KB, `ValidatorRight`: 2.9 KB), and update its synchronizer trust certificate (0.45 KB) | 16.5 KB | $0.99 |
-| Receive CC by accepting a two-step transfer offer | 6.0 KB | $0.36 |
-| Receive CC by creating a transfer preapproval via the wallet (proposal and acceptance); the transfer itself is paid by the sender | 2.9 + 6.4 KB | $0.56 |
-| Buy traffic via the wallet (create a `BuyTrafficRequest` and complete it with `AmuletRules_BuyMemberTraffic`) | 3.2 + 7.1 KB | $0.62 |
-| **Total, receiving CC by a two-step transfer** | **32.8 KB** | **$1.97** |
-| **Total, receiving CC by a transfer preapproval** | **36.1 KB** | **$2.17** |
+| Start the validator node: vet the Splice packages (2 vetting changes: 2.7 + 7.2 KB), allocate the validator party (0.46 KB), install the validator's wallet (`WalletAppInstall`: 3.2 KB, `ValidatorRight`: 3.1 KB), and update its synchronizer trust certificate (0.45 KB) | 17.1 KB | $1.03 |
+| Receive CC by accepting a two-step transfer offer | 9.5 KB | $0.57 |
+| Receive CC by creating a transfer preapproval via the wallet (proposal and acceptance); the transfer itself is paid by the sender | 2.9 + 6.7 KB | $0.58 |
+| Buy traffic via the wallet (create a `BuyTrafficRequest` and complete it with `AmuletRules_BuyMemberTraffic`) | 3.2 + 7.2 KB | $0.62 |
+| **Total, receiving CC by a two-step transfer** | **37.0 KB** | **$2.22** |
+| **Total, receiving CC by a transfer preapproval** | **37.1 KB** | **$2.23** |
 | Merge the received amulets, if there are several (not included in the totals) | 6.5 KB | $0.39 |
 
 ##### Typical User Transactions for Reference
@@ -246,7 +252,7 @@ This only works if that free traffic covers it.
 A new validator starts with a full burst of 60 KB.
 In our measurements (see [Onboarding a New Validator](#onboarding-a-new-validator)),
 starting the validator node, receiving CC, and buying traffic with that CC
-consumed 33–36 KB in total, or 36–40 KB including a first status report.
+consumed about 37 KB in total, or about 40 KB including a first status report.
 Onboarding may thus fit into the burst amount,
 but the actual costs vary, e.g., with the packages to vet and the size of the network,
 and an exhausted burst refills at only 5 KB per day.
@@ -292,11 +298,11 @@ i.e., the traffic it needs to stay operational and to upgrade Splice:
 | Item | Cost per month |
 |---|---|
 | Daily status reports | $6.00 |
-| Monthly Splice Daml package upgrade (1–4 package vetting changes and a metadata update) | $0.34–$1.96 |
-| **Total** | **$6.34–$7.96** |
+| Monthly Splice Daml package upgrade (1–4 package vetting changes and a metadata update) | $0.35–$1.96 |
+| **Total** | **$6.35–$7.96** |
 
 This is within the $9.00 per 30 days of free traffic.
-The remaining 12–30% is headroom for future changes to the background traffic of validators.
+The remaining 12–29% is headroom for future changes to the background traffic of validators.
 
 The burst amount of 60 KB bounds how much of this free traffic a validator can use at once.
 It covers a Splice upgrade (up to about 33 KB) at once,
