@@ -1,7 +1,7 @@
 # Canton NFT Profile on Token Standard V2
 
 <pre>
-  CIP: ?
+  CIP: 0133
   Layer: Daml
   Title: Canton NFT Profile on Token Standard V2
   Author:
