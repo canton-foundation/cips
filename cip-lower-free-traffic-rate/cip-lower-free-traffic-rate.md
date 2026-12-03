@@ -1,7 +1,7 @@
 <pre>
   CIP: ?
   Title: Lower the Free Traffic Rate
-  Author: Simon Meier
+  Author: Simon Meier, Bernhard Elsner
   Discussions-To: TODO
   Status: Draft
   Type: Tokenomics
