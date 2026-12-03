@@ -8,7 +8,7 @@
     Boris Nelkin (Fairmint)
     Nick Mancuso (Fairmint)
   Discussions-To: https://lists.sync.global/g/cip-discuss
-  Status: Draft
+  Status: Proposed
   Type: Standards Track
   Created: 2026-10-05
   License: CC0-1.0
