@@ -22,7 +22,7 @@ allows earning app rewards without incurring any traffic costs.
 
 The original purposes of this free traffic were to provide traffic for validator onboarding and basic operations, and
 to cover the cost of protocol-mandated traffic (ACS commitments, confirmation responses, and time proofs).
-This CIP proposes to lower the free traffic rate to a 60 KB [burst](#free-traffic-mechanics) that refills every 12 days, i.e., about $9 of free traffic per month per validator,
+This CIP proposes to lower the free traffic rate to a 100 KB [burst](#free-traffic-mechanics) that refills every 18 days, i.e., $10 of free traffic per month per validator,
 and to serve these purposes through alternative mechanisms:
 
 1. On MainNet, validator onboarding traffic can already be [purchased using token standard wallets](https://docs.canton.network/global-synchronizer/deployment/synchronizer-traffic#buying-traffic-with-a-token-standard-transfer).
@@ -40,7 +40,7 @@ The current free traffic rate is misaligned with the tokenomics in three ways:
   Any such transaction whose only purpose is to earn rewards converts free traffic into minted CC.
   This dilutes the rewards of apps with real utility,
   contrary to the goal of app rewards: to incentivize useful activity.
-  Lowering the free traffic rate to what a validator's background traffic needs bounds this incentive to about $9 per month per validator,
+  Lowering the free traffic rate to what a validator's background traffic needs bounds this incentive to about $10 per month per validator,
   without having to tell farming apart from real usage.
 - **Unpriced resource usage.**
   Free traffic consumes sequencer capacity but burns no CC:
@@ -75,9 +75,9 @@ Likewise we expect the rate limit for time proofs to be calibrated to current ne
 
 ### Lower Free Traffic Rate for Background Traffic on MainNet and TestNet
 
-Lower the free base-rate traffic from a 200 KB burst that refills every 20 minutes to a 60 KB burst that refills every 12 days
+Lower the free base-rate traffic from a 200 KB burst that refills every 20 minutes to a 100 KB burst that refills every 18 days
 (see the [Rollout Plan](#rollout-plan) for the exact parameters).
-This amounts to 5 KB per day, or 150 KB ($9.00) per 30 days, of free traffic per validator,
+This amounts to about 5.6 KB per day, or about 167 KB ($10.00) per 30 days, of free traffic per validator,
 which is meant to pay for the validator's background traffic
 (see [Sizing the Free Traffic Rate](#sizing-the-free-traffic-rate)).
 
@@ -109,13 +109,13 @@ The rollout applies to MainNet and TestNet; DevNet is unchanged.
    and the traffic faucet is available:**
    the SVs use the "*Set Amulet Rules Configuration*" vote proposal form,
    with an effective date 7 days after the proposal, to set:
-   - `decentralizedSynchronizer.fees.baseRateTrafficLimits.burstAmount` from `200000` (200 KB) to `60000` (60 KB)
-   - `decentralizedSynchronizer.fees.baseRateTrafficLimits.burstWindow.microseconds` from `1200000000` (20 min) to `1036800000000` (12 days)
+   - `decentralizedSynchronizer.fees.baseRateTrafficLimits.burstAmount` from `200000` (200 KB) to `100000` (100 KB)
+   - `decentralizedSynchronizer.fees.baseRateTrafficLimits.burstWindow.microseconds` from `1200000000` (20 min) to `1555200000000` (18 days)
 3. **On MainNet, once the logical synchronizer upgrade (LSU) to PV38 has completed:**
    the SVs use the "*Set Amulet Rules Configuration*" vote proposal form,
    with an effective date 7 days after the proposal, to set:
-   - `decentralizedSynchronizer.fees.baseRateTrafficLimits.burstAmount` from `200000` (200 KB) to `60000` (60 KB)
-   - `decentralizedSynchronizer.fees.baseRateTrafficLimits.burstWindow.microseconds` from `1200000000` (20 min) to `1036800000000` (12 days)
+   - `decentralizedSynchronizer.fees.baseRateTrafficLimits.burstAmount` from `200000` (200 KB) to `100000` (100 KB)
+   - `decentralizedSynchronizer.fees.baseRateTrafficLimits.burstWindow.microseconds` from `1200000000` (20 min) to `1555200000000` (18 days)
 
 
 ## Rationale
@@ -225,7 +225,7 @@ They inform the network about the availability and the version of the validator 
 
 Each status report costs about 3.3 KB of traffic, or $0.20
 (see [Background Daml Transactions Paid by Validators](#background-daml-transactions-paid-by-validators)).
-Sent hourly, they cost each validator about $4.80 per day, which is about 16 times what the free traffic rate provides.
+Sent hourly, they cost each validator about $4.80 per day, which is about 14 times what the free traffic rate provides.
 
 They only update the `lastActiveAt` field of the validator license, for which daily granularity is sufficient.
 
@@ -249,13 +249,13 @@ which requires new validators to have sufficient traffic to connect to the netwo
 They may also be able to bootstrap it without outside help,
 by receiving CC on the new validator and buying traffic with it, using the validator's free base-rate traffic.
 This only works if that free traffic covers it.
-A new validator starts with a full burst of 60 KB.
+A new validator starts with a full burst of 100 KB.
 In our measurements (see [Onboarding a New Validator](#onboarding-a-new-validator)),
 starting the validator node, receiving CC, and buying traffic with that CC
 consumed about 37 KB in total, or about 40 KB including a first status report.
-Onboarding may thus fit into the burst amount,
-but the actual costs vary, e.g., with the packages to vet and the size of the network,
-and an exhausted burst refills at only 5 KB per day.
+Onboarding thus fits into the burst amount in these measurements.
+The actual costs vary, though, e.g., with the packages to vet and the size of the network,
+and an exhausted burst refills at only about 5.6 KB per day.
 Validator operators should therefore be prepared to use one of the two reliable ways.
 
 ### Test Networks
@@ -301,14 +301,14 @@ i.e., the traffic it needs to stay operational and to upgrade Splice:
 | Monthly Splice Daml package upgrade (1–4 package vetting changes and a metadata update) | $0.35–$1.96 |
 | **Total** | **$6.35–$7.96** |
 
-This is within the $9.00 per 30 days of free traffic.
-The remaining 12–29% is headroom for future changes to the background traffic of validators.
+This is within the $10.00 per 30 days of free traffic.
+The remaining 20–37% is headroom for future changes to the background traffic of validators.
 
-The burst amount of 60 KB bounds how much of this free traffic a validator can use at once.
+The burst amount of 100 KB bounds how much of this free traffic a validator can use at once.
 It covers a Splice upgrade (up to about 33 KB) at once,
-and it may also cover the onboarding of a new validator
+and the onboarding of a new validator as measured (about 40 KB)
 (see [Bootstrapping Problem Solved on MainNet](#bootstrapping-problem-solved-on-mainnet)).
-The burst window of 12 days then yields a free traffic rate of 5 KB per day.
+The burst window of 18 days then yields a free traffic rate of about 5.6 KB per day.
 Protocol-mandated messages such as ACS commitments are free.
 
 ### Operator-Paid Traffic for Other Transactions
@@ -385,5 +385,5 @@ This CIP is licensed under CC0-1.0: [Creative Commons CC0 1.0 Universal](https:/
   - add traffic faucet for TestNet and keep the free traffic rate on DevNet
   - add measured traffic costs of validator operations and use them to justify daily status reports
   - add the expected monthly background traffic cost of a validator, including Splice upgrades
-  - replace setting the free traffic rate to zero by a lower free traffic rate of a 60 KB burst that refills every 12 days, which pays for the background traffic of a validator
+  - replace setting the free traffic rate to zero by a lower free traffic rate of a 100 KB burst that refills every 18 days, which pays for the background traffic of a validator
   - add measured traffic costs of onboarding a new validator
