@@ -266,9 +266,8 @@ The possibility of storing SV Rights Owner information in `DsoRules` itself, rat
 This has the disadvantage of increasing contention for `DsoRules`, which might become significant if,
 for example, further developments around automated weight updates become a reality.
 
-An SV Rights Owner whose weight is split across several SV Nodes is represented by one contract with an assignment per SV Node,
-rather than by one record per SV Node linked by an optional "ultimate SV rights owner", as sketched in CIP-0127.
-This keeps the whole weight of an SV Rights Owner in one place, so a vote changes it atomically and the CIP-0127 underlock enforcement can reduce it in one step.
+An SV Rights Owner whose weight is split across several SV Nodes is represented by one contract with an assignment per SV Node.
+This keeps the whole weight of an SV Rights Owner in one place, so a vote changes it atomically.
 
 Having a bulk choice/vote to add/remove/update was also considered but decided against because
 it makes votes harder to reason about and is less aligned with the existing conventions in Splice.
