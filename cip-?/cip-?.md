@@ -120,8 +120,6 @@ Making sure that each such coupon actually gets created will _not_ be enforced b
 The responsibility for the timely creation of the coupons of an assignment lies solely with its SV Node operator.
 In the case of an SV Node outage (or a malicious SV Node), no coupons are created for the assignments on that SV Node;
 the SV Rights Owner's assignments on other SV Nodes are not affected.
-The coupons of an assignment can be created only while every party on them is hosted on a validator that has vetted the current Splice packages.
-A beneficiary that is offline does not block coupon creation. SV Rights Owners are expected to keep their own validator and those of their beneficiaries upgraded.
 
 No UI changes are expected regarding coupon creation.
 
