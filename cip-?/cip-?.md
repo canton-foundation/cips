@@ -9,6 +9,7 @@
     Daniel Oliveira
     Przemysław Pawelec
     Jose Velasco
+  Discussions-To: https://lists.sync.global/g/cip-discuss/topic/121966699
   Status: Draft
   Type: Standards Track
   Created: 2026-09-30
@@ -28,10 +29,6 @@ applying changes is slow, cumbersome, and must happen serially.
 
 This proposal moves management of SV Rights Owners, their weights and beneficiaries onto the ledger.
 Thereby removing friction from the management process, and preparing the code for future changes that require the weights to be represented on-ledger (e.g., [automatic SV underlock enforcement from CIP-0127](https://github.com/canton-foundation/cips/blob/main/cip-0127/cip-0127.md#automatic-enforcement-of-sv-underlocking)).
-
-## Copyright
-
-This CIP is licensed under CC0-1.0: [Creative Commons CC0 1.0 Universal](https://creativecommons.org/publicdomain/zero/1.0/)
 
 ## Specification
 
@@ -306,6 +303,11 @@ The migration copies the reward state of each SV Node to every assignment on tha
 ## Reference implementation
 
 The implementation can be tracked in the Splice feature fork: https://github.com/canton-network/splice-on-ledger-sv-weights
+The Daml part, with its tests, is in https://github.com/canton-network/splice-on-ledger-sv-weights/pull/91
+
+## Copyright
+
+This CIP is licensed under CC0-1.0: [Creative Commons CC0 1.0 Universal](https://creativecommons.org/publicdomain/zero/1.0/)
 
 ## Changelog
 
@@ -319,3 +321,4 @@ The implementation can be tracked in the Splice feature fork: https://github.com
 * 2026-10-29: Additional external links. Backwards compatibility section is now more precise about obsoleting `SvInfo.svRewardWeight`.
 * 2026-11-20: Added new design for escrowed rewards.
 * 2026-11-25: No more reward loss possible. Entity graph.
+* 2026-12-03: Aligned with the reference implementation: SV Node assignments, escrow beneficiaries, package vetting, shorter Backwards compatibility section.
