@@ -26,8 +26,8 @@ via a configuration file managed by the Super Validator node operators in a publ
 Not only does this not take advantage of the transparency and trust provided by the ledger, but the process of
 applying changes is slow, cumbersome, and must happen serially.
 
-This proposal moves management of SV Rights Owners, their weights and beneficiaries onto the ledger.
-Thereby removing friction from the management process, and preparing the code for future changes that require the weights to be represented on-ledger (e.g., [automatic SV underlock enforcement from CIP-0127](https://github.com/canton-foundation/cips/blob/main/cip-0127/cip-0127.md#automatic-enforcement-of-sv-underlocking)).
+This proposal moves management of SV Rights Owners, their weights and beneficiaries onto the ledger,
+thereby removing friction from the management process and preparing the code for future changes that require the weights to be represented on-ledger (e.g., [automatic SV underlock enforcement from CIP-0127](https://github.com/canton-foundation/cips/blob/main/cip-0127/cip-0127.md#automatic-enforcement-of-sv-underlocking)).
 
 ## Copyright
 
@@ -47,8 +47,8 @@ Super Validator weights are currently managed as follows:
 - Adding or removing an SV Rights Owner involves the SV Node requesting a vote to change its own reward weight,
   followed by the SV Node Operator updating the node's off-ledger beneficiary configuration.
 - All other SVs need to configure the node's total weight off-ledger, so that the off-ledger configuration can be used for re-onboarding,
-  in a case when offboarding is required for any reason.
-- Escrowed rewards are implemented using ghost-parties in the off-ledger configuration.
+  in case offboarding is required for any reason.
+- Escrowed rewards are implemented using ghost parties in the off-ledger configuration.
 
 Crucially, SV Rights Owners, escrowed weights and beneficiaries are not represented on the ledger.
 
@@ -61,10 +61,10 @@ This CIP introduces the following changes:
 - SV Rights Owner can be assigned to several SV Node Operators and an SV Rights Owner’s reward coupons for a round can be issued only by its configured SV Node Operators.
 - SV Rights Owner is managed by a single Party. Each of its Node assignments and beneficiaries can have different Parties provided for their rewards.
 - The SV Node Operator now will issue coupons to all recipients according to the on-ledger beneficiary configuration.
-- SV Rights Owners will be able to manage their own beneficiaries without requiring approvals, actions by SV node operators, or votes from other SVs.
+- SV Rights Owners will be able to manage their own beneficiaries without requiring approvals, actions by SV Node Operators, or votes from other SVs.
 - Migration from the existing to the new model will replace the legacy SV coupon creation flow.
 - Despite that, migration preserves continuity of SV rewards.
-- Escrowed weights are tracked on-ledger, explicitly under corresponding SV Rights Owner.
+- Escrowed weights are tracked on-ledger, explicitly under the corresponding SV Rights Owner.
 
 ### 2. Implementation Mechanics
 #### Introduction
@@ -117,18 +117,18 @@ no double-dipping happens.
 
 For each assignment, the Daml model guarantees that its coupons are created at most once per round, with the correct weights.
 Making sure that each such coupon actually gets created will _not_ be enforced by the Daml model.
-The responsibility for the timely creation of the coupons of an assignment lies solely with its SV Node operator.
+The responsibility for the timely creation of the coupons of an assignment lies solely with its SV Node Operator.
 In the case of an SV Node outage (or a malicious SV Node), no coupons are created for the assignments on that SV Node;
 the SV Rights Owner's assignments on other SV Nodes are not affected.
 
 No UI changes are expected regarding coupon creation.
 
 #### Migration
-A new choice, `DsoRules.DsoRules_MigrateToOnLedgerSvRightsOwners`, is provided to allow migration from the old model to the new.
+A new choice, `DsoRules_MigrateToOnLedgerSvRightsOwners`, is provided to allow migration from the old model to the new.
 
 This migration action will require a vote from SVs and will be made available in the SV UI.
 
-The migration argument will specify resulting SV Rights Owners.
+The migration argument will specify the resulting SV Rights Owners.
 There are several constraints for this operation,
 most importantly the weight of existing SV Node Operators must remain unchanged during migration.
 The migration will affect some technical on-ledger contracts, see [Backwards Compatibility section](#backwards-compatibility) for details.
@@ -137,7 +137,7 @@ All participants that will become SV Rights Owners will need to determine their 
 A proposed mapping based on the `approved-sv-id-values.yaml` to SV Rights Owner model will be prepared and sent for review.
 As of this CIP this Party will be only responsible for beneficiary management.
 
-Other than software update, the migration does not require action to preserve existing reward-minting operations.
+Other than a software update, the migration does not require action to preserve existing reward-minting operations.
 Migration preserves continuity of SV rewards.
 
 #### Changes to SV Node Onboarding Flow
@@ -229,7 +229,7 @@ classDiagram
     DsoRules ..> SvRightsOwner : owner names
     SvRightsOwner -- SvRightsOwnerKey : key
     SvRightsOwner *-- SvRightsOwnerInfo
-    SvRightsOwnerInfo *-- "1..n" SvNodeAssignment : keyed by a stable id, at most one per SV node
+    SvRightsOwnerInfo *-- "1..n" SvNodeAssignment : keyed by a stable id, at most one per SV Node
     SvNodeAssignment *-- "0..20" EscrowBeneficiary : part of rewardWeight, set by vote
     SvNodeAssignment *-- "0..20" BeneficiaryInfo : share of rewardWeight minus escrow
     SvNodeAssignment ..> DsoRules : svNodeName is an SV in svs
@@ -299,8 +299,8 @@ For SV Node Operators, up-to-date software will be required after migration to c
 #### SV Reward State
 
 `SvRewardState` will be replaced by a new state tracking contract `SvRightsOwnerRewardState`.
-SV Rights Owner will have one State for each of its SV Node assignments.
-Their use in reward process remains otherwise unchanged.
+Each SV Rights Owner will have one reward state for each of its SV Node assignments.
+Their use in the reward process remains otherwise unchanged.
 The migration copies the reward state of each SV Node to every assignment on that SV Node, so no round is skipped or rewarded twice.
 
 ## Reference implementation
