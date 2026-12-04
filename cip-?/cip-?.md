@@ -322,4 +322,4 @@ This CIP is licensed under CC0-1.0: [Creative Commons CC0 1.0 Universal](https:/
 * 2026-10-29: Additional external links. Backwards compatibility section is now more precise about obsoleting `SvInfo.svRewardWeight`.
 * 2026-11-20: Added new design for escrowed rewards.
 * 2026-11-25: No more reward loss possible. Entity graph.
-* 2026-12-03: Aligned with the reference implementation: SV Node assignments, escrow beneficiaries, package vetting, shorter Backwards compatibility section.
+* 2026-12-03: Aligned with the reference implementation: SV Node assignments, escrow beneficiaries, shorter Backwards compatibility section.
