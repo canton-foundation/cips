@@ -126,5 +126,6 @@ Global Synchronizer CIPs
 | [cip-0131](/cip-0131/cip-0131.md) |  | Add CapConnect+ (CC+) as a Super Validator (Max Weight 5) | CapConnect+, Inc. | Governance | Approved |
 | [cip-0132](/cip-0132/cip-0132.md) |  | Dedicated Synchronizer Paymaster Model | Moritz Kiefer  | Tokenomics | Approved |
 | [cip-0133](/cip-0133/cip-0133.md) |  | Canton NFT Profile on Token Standard V2 | Boris Nelkin and Nick Mancuso | Standards Track | Proposed |
+| [cip-0134](/cip-0134/cip-0134.md) |  | Goldman Sachs Super Validator Weight 10 | Abeetha Pitigala | Governance | Proposed |
 
 
