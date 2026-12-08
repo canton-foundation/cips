@@ -30,13 +30,17 @@ Asset owners can thus use any wallet that supports two-step transfers to safegua
 
 # Motivation
 
-Stolen signing keys are one of the main causes of lost digital assets.
-On Canton Network, a party whose signing key is stolen today can lose all its liquid holdings in a single transaction.
-Key rotation does not help, because the attacker moves the funds before the theft is noticed.
-The same holds when an attacker compromises the credentials of the service that signs for the party, or when an insider abuses their signing access.
+On Canton Network today, whoever can get transactions signed as a party can transfer all of its liquid holdings in a single transaction.
+Attackers gain this ability in several ways: by stealing a signing key,
+by compromising the credentials of the service that signs for the party, e.g., an HSM, an MPC wallet, or a custodian's signing API,
+or as insiders who abuse their signing access.
+Such compromises are among the main causes of lost digital assets.
+Cutting off the attacker, by rotating the key or revoking the credentials or access, does not help, because the attacker moves the funds before the compromise is noticed.
 
 Time-locked vaults add a second line of defence:
 funds that the owner does not need for daily operations can be held such that moving them always takes a delay that the owner chooses.
+During that delay, the owner and the watchtowers they choose can detect a release, cancel it, and cut off the attacker.
+Against insiders, vaults also separate duties: signing as the owner only suffices to request a release, and watchtowers operated by other people can stop it.
 This lets institutions and individuals hold large balances with a security model similar to that of cold storage, while keeping the funds on-ledger and visible in their wallet.
 
 The feature belongs in the token standard, not in a single registry.
@@ -63,50 +67,48 @@ The [Canton Coin implementation](#canton-coin-implementation) specifies the para
 
 ### Threat Model
 
-Vaults protect the funds of a party against an attacker who can get transactions signed as the party, but cannot change the party's keys or hosting.
-In Canton the identity of a party is separate from the keys that sign its transactions:
-the signing keys of an external party are set by a topology transaction authorized by the party's namespace key.
-If the namespace key is kept offline (or in a decentralized namespace with a threshold of owners),
-then the owner can cut off an attacker's ability to sign as the party, while the party and its holdings stay unchanged.
-
-Without vaults, an attacker who can sign as the owner can transfer all of the owner's funds immediately, before the owner can react.
+Vaults protect the funds of an owner party against an attacker who can get transactions signed as the owner, but cannot change the owner's keys or hosting.
+Without vaults, such an attacker can transfer all of the owner's funds before the owner can react.
 With vaults, the attacker cannot move vaulted funds directly.
-They can at most request a release, which pays out to the owner party after the release delay.
-The release delay gives the owner and its watchtowers the time to detect the request, cancel it, and cut off the attacker.
+They can at most request a release, which pays out to the owner after the release delay.
+The release delay gives the owner and its watchtowers time to detect the request, cancel it, and cut off the attacker.
+Cutting off the attacker leaves the party and its holdings unchanged, because in Canton the identity of a party is separate from the keys that sign its transactions:
+the signing keys of an external party are set by topology transactions authorized by the party's namespace key.
 
-Vaults thus protect against these attacks, which differ in how the attacker gains the ability to sign and how the owner cuts it off:
+Vaults protect against three classes of attacks, which differ in how the attacker gains the ability to sign and how the owner cuts it off:
 
-1. **Stolen signing key.** The attacker obtains a copy of a transaction signing key of the owner party.
-   The owner cuts the attacker off by using its namespace key to replace the stolen signing key.
+1. **Stolen signing key.** The attacker obtains a copy of a transaction signing key of the owner.
+   The owner uses its namespace key to replace the stolen signing key.
 2. **Compromised signing credentials.** The owner keeps its signing keys in a signing service, e.g., an HSM, an MPC wallet, or a custodian's signing API,
    and the attacker temporarily obtains the credentials to request signatures from it, but not the keys themselves.
-   The owner cuts the attacker off by revoking these credentials.
-   As the keys never leaked, no topology change is needed, which makes this recovery fast.
-3. **Insider attack.** A person or system within the owner's organization, or at one of its service providers, legitimately has the ability to get transactions signed as the owner, and abuses it.
-   Vaults let the owner separate the ability to *request* releases from the ability to *approve* them:
+   The owner revokes these credentials.
+   As the keys did not leak, no topology change is needed, which makes this recovery fast.
+3. **Insider attack.** A person or system within the owner's organization, or at one of its service providers, legitimately can get transactions signed as the owner, and abuses this ability.
+   Vaults separate the ability to *request* releases from the ability to let them complete:
    releases only complete if the watchtowers, operated by other people, do not cancel them.
-   The owner cuts the insider off by revoking their access, or by rotating the keys they had access to.
+   The owner revokes the insider's access, or rotates the keys the insider had access to.
 
-In all cases, while the attacker can sign as the owner, they can sign any transaction as the owner,
+In all three cases, the attacker can sign any transaction as the owner while the compromise lasts,
 including transactions that create contracts that carry the owner's authority beyond the end of the compromise.
 After a compromise, owners MUST therefore cancel all releases requested during the compromise
 and review the contracts created with their authority during the compromise;
 see [Residual Risks](#residual-risks).
 
-Vaults protect against these attacks only under these preconditions:
+Vaults provide this protection only under these preconditions:
 
-1. The attacker's ability to sign does not extend to the owner's namespace key.
-   In particular, the owner is an external party whose transaction signing keys are currently distinct from its namespace key,
-   and access to its signing keys, signing credentials, or signing infrastructure does not grant access to its namespace key.
+1. **The namespace key is out of the attacker's reach.**
+   The owner is an external party whose transaction signing keys are currently distinct from its namespace key.
+   Its namespace root key is kept offline, or it uses a decentralized namespace whose threshold the attacker cannot reach.
+   Access to its signing keys, signing credentials, or signing infrastructure, including the access of insiders, does not grant access to its namespace key.
    Otherwise the attacker can also change the keys and the hosting of the party, and the owner cannot regain control of the party.
    Watchtowers can still cancel every release, so the vaulted funds are frozen rather than stolen,
    but recovering them requires means outside the vaults specified in this CIP.
    Wallets SHOULD warn owners whose namespace key also signs transactions about this, and help them set up a separate signing key.
-2. The owner's namespace root key is kept offline, or the owner uses a decentralized namespace whose threshold the attacker cannot reach.
-3. The release delay is longer than the time the owner needs to detect a release, cancel it, and cut off the attacker,
-   e.g., by bringing the namespace key online to rotate the signing key on every synchronizer that hosts the party.
-4. Against insiders: the insider controls neither the watchtowers nor the namespace key,
-   nor the channel through which the owner tells its watchtowers which releases to expect.
+2. **The release delay exceeds the response time.**
+   The release delay is longer than the time the owner needs to detect a release, cancel it, and cut off the attacker,
+   which for a stolen key includes bringing the namespace key online and rotating the signing key on every synchronizer that hosts the party.
+3. **The watchtowers are independent of the attacker.**
+   The attacker, in particular an insider, controls neither the watchtowers nor the channel through which the owner tells its watchtowers which releases to expect.
    An insider that controls a watchtower can still freeze the funds, but not take them.
 
 See the [Rationale](#rationale) for how this relates to vaults on other chains and for the residual risks.
