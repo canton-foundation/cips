@@ -94,10 +94,12 @@ see [Residual Risks](#residual-risks).
 
 Vaults protect against stolen signing keys only under these preconditions:
 
-1. The owner is an external party whose transaction signing keys are distinct from its namespace key.
-   Parties onboarded with a single key that serves as both namespace and signing key gain no protection,
-   as the thief of that key can also rotate the keys and re-host the party.
-   Wallets SHOULD NOT offer vaults to such parties.
+1. The owner is an external party whose transaction signing keys are currently distinct from its namespace key.
+   If the namespace key also signs transactions, then its thief can also change the keys and the hosting of the party,
+   and the owner cannot regain control of the party by rotating keys.
+   Watchtowers can still cancel every release, so the vaulted funds are frozen rather than stolen,
+   but recovering them requires means outside the vaults specified in this CIP.
+   Wallets SHOULD warn such owners about this, and help them set up a separate signing key.
 2. The owner's namespace root key is kept offline, or the owner uses a decentralized namespace whose threshold the attacker cannot reach.
 3. The release delay is longer than the time the owner needs to detect a release, cancel it, and bring the namespace key online to rotate the signing key on every synchronizer that hosts the party.
 
@@ -539,17 +541,17 @@ A recovery party can be added in a backwards-compatible way, as an optional vaul
 
 The mapping above has these limits:
 
-1. **Authority stored in contracts.** While holding the stolen key, the attacker can create contracts signed by the owner that let an attacker-controlled party act with the owner's authority later,
-   e.g., long-lived transfer commands or delegations.
+1. **Authority stored in contracts.** While holding the stolen key, the attacker can create contracts signed by the owner that let an attacker-controlled party act with the owner's authority later.
    Such contracts keep their authority after the key is rotated.
    If the owner lets a release complete while such a contract exists, the attacker can drain the released funds.
-   Owners MUST cancel all releases requested during the compromise, and review and archive the contracts created with their authority before letting releases complete.
+   The set of such contracts is limited: transactions of the owner can only use packages vetted by its hosting participants,
+   so the attacker can only create contracts of templates that these participants vetted.
+   Owners and their wallets thus know which templates to review: those that delegate the owner's authority,
+   e.g., the `TransferCommand` contracts of CC, which let a delegate transfer the owner's CC until their expiry.
+   Owners MUST cancel all releases requested during the compromise, and archive such contracts before letting releases complete.
    Some contracts may not be archivable by the owner alone.
    In that case the funds should stay in the vault, which is possible because the owner can keep cancelling releases.
    A recovery to a fresh party would avoid this cleanup.
-
-Note sure about this ^^. Only contracts vetted by the hosting validator nodes can be created. So only well-known delegations need to be reviewed.
-
 2. **Compromised namespace key or hosting participant.** If the attacker controls the owner party's namespace key, the owner cannot rotate keys and cannot recover the party.
    The same holds for local parties hosted on a compromised participant, which hold all keys of the party.
    Recovering a party from a compromised hosting participant requires changing its hosting, not just rotating a key.
