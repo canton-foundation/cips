@@ -21,7 +21,7 @@ up to a **maximum release delay** that the registry sets per instrument, e.g., 3
 When the owner later requests that funds be released, the funds only become available after the release delay.
 During the delay, the owner or a **watchtower** chosen by the owner can cancel the release, and the funds stay in the vault.
 An attacker who can sign as the owner party thus cannot move vaulted funds immediately,
-whether they stole a signing key, compromised the credentials of the owner's signing service, or are an insider.
+whether they stole a signing key, gained access to the system that signs for the owner, or are an insider.
 The owner and their watchtowers get time to detect the release request, cancel it, and cut off the attacker, e.g., by rotating the party's signing keys.
 
 All interaction with vaults happens through the existing token standard transfer APIs.
@@ -32,10 +32,10 @@ Asset owners can thus use any wallet that supports two-step transfers to safegua
 
 On Canton Network today, whoever can get transactions signed as a party can transfer all of its liquid holdings in a single transaction.
 Attackers gain this ability in several ways: by stealing a signing key,
-by compromising the credentials of the service that signs for the party, e.g., an HSM, an MPC wallet, or a custodian's signing API,
+by gaining access to the system that signs for the party without obtaining its keys,
 or as insiders who abuse their signing access.
 Such compromises are among the main causes of lost digital assets.
-Cutting off the attacker, by rotating the key or revoking the credentials or access, does not help, because the attacker moves the funds before the compromise is noticed.
+Cutting off the attacker, by rotating the key or closing the access, does not help, because the attacker moves the funds before the compromise is noticed.
 
 Time-locked vaults add a second line of defence:
 funds that the owner does not need for daily operations can be held such that moving them always takes a delay that the owner chooses.
@@ -79,9 +79,9 @@ Vaults protect against three classes of attacks, which differ in how the attacke
 
 1. **Stolen signing key.** The attacker obtains a copy of a transaction signing key of the owner.
    The owner uses its namespace key to replace the stolen signing key.
-2. **Compromised signing credentials.** The owner keeps its signing keys in a signing service, e.g., an HSM, an MPC wallet, or a custodian's signing API,
-   and the attacker temporarily obtains the credentials to request signatures from it, but not the keys themselves.
-   The owner revokes these credentials.
+2. **Compromised signing access.** The attacker temporarily gains the ability to get transactions signed by the system that holds the owner's signing keys, but not the keys themselves,
+   e.g., via stolen credentials, a compromised device or software component in the signing path, or by tricking approvers into signing.
+   The owner closes this access, e.g., by revoking the credentials or replacing the compromised component.
    As the keys did not leak, no topology change is needed, which makes this recovery fast.
 3. **Insider attack.** A person or system within the owner's organization, or at one of its service providers, legitimately can get transactions signed as the owner, and abuses this ability.
    Vaults separate the ability to *request* releases from the ability to let them complete:
@@ -99,7 +99,7 @@ Vaults provide this protection only under these preconditions:
 1. **The namespace key is out of the attacker's reach.**
    The owner is an external party whose transaction signing keys are currently distinct from its namespace key.
    Its namespace root key is kept offline, or it uses a decentralized namespace whose threshold the attacker cannot reach.
-   Access to its signing keys, signing credentials, or signing infrastructure, including the access of insiders, does not grant access to its namespace key.
+   Access to its signing keys or to the system that signs for it, including the access of insiders, does not grant access to its namespace key.
    Otherwise the attacker can also change the keys and the hosting of the party, and the owner cannot regain control of the party.
    Watchtowers can still cancel every release, so the vaulted funds are frozen rather than stolen,
    but recovering them requires means outside the vaults specified in this CIP.
@@ -494,7 +494,7 @@ They read vaults from the new vault template directly.
 
 We optimized the design for the following priorities:
 
-1. Protect against theft by anybody who can sign as the owner, e.g., via stolen signing keys, compromised signing credentials, or insider access, without adding a way for anybody else to take the funds.
+1. Protect against theft by anybody who can sign as the owner, e.g., via stolen signing keys, compromised signing access, or insider access, without adding a way for anybody else to take the funds.
 2. Keep vault semantics simple for owners to reason about and for any registry to implement.
 3. Allow any wallet that supports two-step transfers to use vaults from day one.
 4. Minimize the delivery cost by reusing the implementation approach of governance locks.
