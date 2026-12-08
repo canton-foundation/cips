@@ -12,7 +12,7 @@ Requires: CIP-0056
 
 # Abstract
 
-This CIP adds *time-locked vaults* to the [CIP-0056](../cip-0056/cip-0056.md) Canton Network Token Standard
+This CIP adds *time-locked vaults* to registries that implement the [CIP-0056](../cip-0056/cip-0056.md) Canton Network Token Standard,
 and specifies their implementation for Canton Coin (CC).
 
 A vault is defence in depth for asset owners.
@@ -28,14 +28,15 @@ Registries bound the use of vaults with two parameters:
    The owner can always request an escape release that completes after at most this delay, so that no controller can keep the funds locked for longer.
 2. A **minimum vault amount**, to avoid "dust" vaults whose management overhead exceeds their value.
 
-The design reuses the patterns established for governance locks by [CIP-0127](../cip-0127/cip-0127.md) and their implementation in [Splice](https://github.com/canton-network/splice/tree/main/daml/splice-amulet/daml/Splice/GovernanceLock.daml):
-locks backed by locked holdings, configurable controllers given as sets of sets of parties, identifying locks by value with automatic merging, minimum lock amounts, and a compatibility mode that lets any wallet that supports two-step transfers use vaults.
+All interaction with vaults happens through the existing token standard transfer APIs.
+Vaults and vault requests are represented as transfers to a special *vault manager party*, whose memos specify the vault parameters and requests.
+Any wallet that supports two-step transfers can thus use vaults without changes.
 
 # Specification
 
 The specification has three parts.
-The [high-level specification](#high-level-specification) defines the functionality of vaults and is aimed at asset owners, wallet providers, and registry operators.
-The [token standard extension](#token-standard-extension) specifies the Daml interfaces and off-ledger APIs that registries implement.
+The [high-level specification](#high-level-specification) defines the functionality of vaults.
+The [token standard interface](#token-standard-interface) specifies how registries expose vaults through the token standard transfer APIs.
 The [Canton Coin implementation](#canton-coin-implementation) specifies the parameters and governance used for vaults of CC.
 
 ## High-Level Specification
@@ -50,7 +51,6 @@ The [Canton Coin implementation](#canton-coin-implementation) specifies the para
 * **Release controllers**: the parties that can request a release of funds from a vault.
 * **Cancel controllers**: the parties that can cancel a pending release.
 * **Watchtower**: a service that monitors vaults on behalf of the owner and acts as a cancel controller.
-* **Vault manager party**: the special party `cip-XXXX_vault-manager::1220000000000000000000000000000000000000000000000000000000000000abcd`. It is used in the [compatibility mode](#compatibility-mode) to address vault operations and to display vaults in wallets.
 
 ### Threat Model
 
@@ -97,36 +97,13 @@ The owner specifies:
 The amount MUST be at least the registry's [minimum vault amount](#registry-bounds).
 The funds are taken from the owner's holdings, which the owner provides as inputs.
 
-##### Controllers on Vault Actions
+#### Controllers
 
 By default, the owner controls both requesting and cancelling a release.
-
-As for [CIP-0127 locks](../cip-0127/cip-0127.md#controllers-on-lock-actions),
-the owner can give custom controllers for each action when creating the vault.
+The owner can specify custom controllers for each of these two actions when creating the vault.
 They are given as a non-empty set of non-empty sets of parties.
 The action happens once all parties in any one of these sets authorize it.
 All controllers are observers of the vault, so that they can monitor it.
-
-##### Authorization in Separate Steps
-
-As in the CIP-0127 implementation, controllers can authorize an action jointly in a single transaction,
-or one after the other, each in their own transaction:
-
-1. A controller *proposes* the action. This creates a *vault proposal* that records the proposer's approval.
-2. The other controllers *accept* or *reject* the proposal.
-   Vault proposals are displayed in wallets as pending transfer instructions,
-   and controllers vote using the accept and reject choices of `TransferInstructionV2`.
-   The proposers can withdraw the proposal.
-3. The proposal is executed as soon as all parties of one controller set have accepted it.
-   It is rejected once all proposers have rejected it, or once every controller set contains a party that rejected it.
-
-Vault proposals expire, so that pending proposals do not accumulate.
-Release proposals expire after the registry's maximum time-to-live for transfer instructions,
-or at their release delay start time if that is earlier.
-Cancel proposals expire at the release time of the releasing vault they target.
-
-A proposal whose actors already form a full controller set executes immediately.
-Thus vaults with default controllers never create proposals.
 
 The two kinds of controllers serve different purposes:
 
@@ -139,6 +116,24 @@ Neither kind of controller can send the funds anywhere other than to the vault o
 Controllers are never trusted with the *safety* of the funds.
 Their power over the *liveness* of releases is bounded by the [owner escape release](#owner-escape-release):
 no party other than the owner can keep the funds locked for longer than the registry's maximum release delay.
+
+##### Vault Proposals
+
+Controllers can authorize an action jointly in a single transaction,
+or one after the other, each in their own transaction:
+
+1. A controller *proposes* the action. This creates a *vault proposal* that records the proposer's approval.
+2. The other controllers *accept* or *reject* the proposal. The proposers can withdraw it.
+3. The proposal is executed as soon as all parties of one controller set have accepted it.
+   It is rejected once all proposers have rejected it, or once every controller set contains a party that rejected it.
+
+A proposal whose actors already form a full controller set executes immediately.
+Thus vaults with default controllers never create proposals.
+
+Vault proposals expire, so that pending proposals do not accumulate.
+Release proposals expire after the registry's maximum time-to-live for transfer instructions,
+or at their release delay start time if that is earlier.
+Cancel proposals expire at the release time of the releasing vault they target.
 
 ##### Example: Creating a Vault with a Watchtower
 
@@ -156,14 +151,14 @@ Owner `A` holds 2M CC and uses watchtower service `W`.
 `A` tells `W` out of band which releases to expect, e.g., via a confirmation in `W`'s app.
 If `W` sees a release request it was not told to expect, then it cancels the release and alerts `A`.
 
-##### Automatic Vault Merging
+#### Automatic Vault Merging
 
 Vaults are identified by their *vault key*.
 The key consists of the registry admin, the owner, the instrument, the release delay, the release and cancel controllers, and the vault state (locked, or releasing with its release time).
 When a new vault is created with the same key as an existing locked vault, the registry SHOULD merge its amount into the existing vault.
 This can be used to top up a vault.
 
-As for [CIP-0127](../cip-0127/cip-0127.md#automatic-lock-merging), merging is best effort.
+Merging is best effort, as concurrent creations can result in separate vaults with the same key.
 Registries MAY bound the number of vaults merged in a single transaction.
 Creating a vault with amount `0.0` triggers the merging of existing vaults with the same key, and is exempt from the minimum vault amount.
 
@@ -180,9 +175,8 @@ where
   which rules out backdating despite Daml code not having access to the exact ledger time.
   It MUST be at most 24 hours in the future for vaults with default release controllers, to protect against fat-finger mistakes.
   For vaults with custom release controllers, it MAY be up to 90 days in the future, so that there is enough time to collect the votes of all controllers.
-  This matches the unlock of CIP-0127 locks with custom controllers in the reference implementation.
-* the *effective release delay* is the minimum of the vault's release delay and the registry's current maximum release delay.
-  Thus, if the registry lowers its maximum, then the lower maximum also applies to existing vaults.
+* the *effective release delay* is the minimum of the vault's release delay and the registry's maximum release delay,
+  where a lowered maximum only takes effect as specified in [Registry Bounds](#registry-bounds).
 
 For a partial release, both the remaining locked vault and the releasing vault MUST hold at least the minimum vault amount.
 
@@ -193,6 +187,7 @@ To guarantee that funds are never locked for longer than the registry allows,
 the owner can always request an *escape release* on their own, independently of the release controllers:
 
 * Its release delay is the registry's current maximum release delay, irrespective of the vault's release delay.
+* Its release delay start time MUST be at most 24 hours in the future.
 * It can only be cancelled by those sets of cancel controllers that include the owner.
   If no such set exists, it cannot be cancelled.
 
@@ -206,10 +201,8 @@ Releasing vaults record whether they result from an escape release.
 #### Release
 
 At the release time, the funds of a releasing vault become available to the owner without further action.
-Registries implement this by locking the holdings of a releasing vault with a lock that expires at the release time
-(`Lock.expiresAt` in [`HoldingV1`](https://github.com/canton-network/splice/blob/main/token-standard/splice-api-token-holding-v1/daml/Splice/Api/Token/HoldingV1.daml) and [`HoldingV2`](https://github.com/canton-network/splice/blob/main/token-standard/splice-api-token-holding-v2/daml/Splice/Api/Token/HoldingV2.daml)).
-The owner can then use them like any holding with an expired lock, as already required of wallets by [CIP-0127](../cip-0127/cip-0127.md#holding-display-and-selection).
-This is the same technique as for vesting locks in the CIP-0127 implementation.
+Registries implement this by locking the holdings of a releasing vault with a lock that expires at the release time.
+Wallets MUST treat holdings with expired locks as available funds, i.e., include them in the owner's available balance and use them as inputs to transfers.
 
 Registries MAY archive releasing vaults after their release time to reclaim storage.
 
@@ -295,8 +288,7 @@ Every registry that supports vaults sets, per instrument:
   unless the owner themselves cancels the release.
 * **Minimum vault amount**: a lower bound on the amount of every vault created by an action that results in additional vaults.
 
-As for the [CIP-0127 minimum lock amount](../cip-0127/cip-0127.md#minimum-lock-amount),
-the minimum vault amount is enforced when creating a vault and on both resulting vaults of a partial release.
+The minimum vault amount is enforced when creating a vault and on both resulting vaults of a partial release.
 Actions that consume at least one vault and result in a single vault are allowed to produce vaults below the minimum.
 For example, it is always possible to release the whole amount, to cancel a release, or to top up a vault via merging,
 even if the registry raised its minimum vault amount after the vault was created.
@@ -310,359 +302,188 @@ Changes apply as follows:
 * A higher maximum release delay only applies to newly created vaults, as the release delay of existing vaults does not change.
 * A higher minimum vault amount applies to all subsequent creations and partial releases.
 
-Registries publish their bounds via the [off-ledger API](#off-ledger-api), and enforce them on-ledger.
+Registries enforce their bounds on-ledger, and SHOULD document their current values for wallet providers and vault owners.
 
-### Compatibility Mode
+## Token Standard Interface
 
-Owners and controllers whose wallets do not have a full integration can manage vaults using two-step transfers,
-as supported by any wallet that implements the token standard's transfer instructions
-(`TransferInstructionV1` or `TransferInstructionV2`).
-The encoding follows the [CIP-0127 compatibility mode](../cip-0127/cip-0127.md#compatibility-mode).
-Registries SHOULD support the compatibility mode.
+Registries expose vaults exclusively through the transfer APIs of the token standard,
+i.e., through the `TransferFactory` and `TransferInstruction` interfaces of `TransferInstructionV1` and `TransferInstructionV2`.
+Wallets that support two-step transfers can thus display vaults and act on them without changes,
+and apps such as watchtowers integrate by reading and creating transfers.
 
-Metadata keys are prefixed with `cip-XXXX/`.
-Memos start with `cip-XXXX/memo:`, followed by `key=value` pairs separated by `&`.
-The memo lists the same key-value pairs as the metadata, without the prefix.
-Durations and times are given in microseconds (since the Unix epoch for times), so that wallets can copy them from displayed vaults into requests and they round-trip exactly.
-Custom controllers are encoded as JSON lists of lists of party ids, e.g. `[["A"],["W"]]`, as for CIP-0127 locks in the reference implementation.
-The keys `vault-release-controllers` and `vault-cancel-controllers` are omitted for default controllers.
+### Encoding
 
-#### Vault Display in Wallets
+All vault transfers have the *vault manager party* as their sender or receiver:
 
-Vaults are displayed as pending transfers with:
+* `cip-XXXX_vault-manager::1220000000000000000000000000000000000000000000000000000000000000abcd`
+
+This party is not hosted by any participant. It only serves to identify vault transfers.
+
+Vault parameters and requests are encoded both in the transfer's metadata and in its memo:
+
+* Metadata keys are prefixed with `cip-XXXX/`.
+* The memo (the value of the `splice.lfdecentralizedtrust.org/reason` metadata key) starts with `cip-XXXX/memo:`,
+  followed by the same key-value pairs as in the metadata, without the prefix, written as `key=value` and separated by `&`.
+  Requests MUST be given as a memo, as that is what wallets let users enter.
+* Durations are given in microseconds, and times in microseconds since the Unix epoch, so that they round-trip exactly
+  when copied from a displayed vault into a request.
+  Only the release delay start time is given in ISO 8601 format, as users enter it.
+* Controllers are given as JSON lists of lists of party ids, e.g., `[["A"],["W"]]`.
+  The keys `vault-release-controllers` and `vault-cancel-controllers` are omitted for default controllers.
+* Fields ending in `-info` contain a human-readable summary and are ignored in requests.
+
+### Holdings
+
+The funds of a vault are held in holdings of the owner that are locked with `holders = [admin]`.
+The lock has no expiry for locked vaults, and `expiresAt = releaseTime` for releasing vaults.
+The lock context is `cip-XXXX vault`.
+
+### Vault Display
+
+Every vault is a contract that implements the `TransferInstruction` interfaces of `TransferInstructionV1` and `TransferInstructionV2`.
+Wallets thus display it as a pending transfer with:
 
 * sender: `<owner>`
-* receiver: `cip-XXXX_vault-manager::1220000000000000000000000000000000000000000000000000000000000000abcd`
+* receiver: the vault manager party
 * amount: the vault amount
-* memo tag: `cip-XXXX/memo:<vault-parameters>`
+* input holdings: the locked holdings backing the vault
+* memo: `cip-XXXX/memo:<vault-parameters>`
 
-Locked vaults have the key-value pairs:
+Locked vaults have these key-value pairs:
 
 * `vault-status=locked`
-* `vault-release-delay-micros=<release delay in microseconds>`
+* `vault-release-delay-micros=<release delay>`
 * `vault-release-controllers=<controllers>` (only for custom release controllers)
 * `vault-cancel-controllers=<controllers>` (only for custom cancel controllers)
 * `vault-release-delay-info="release takes <decimal> days"`
 
-Releasing vaults have the key-value pairs:
+Releasing vaults have these key-value pairs:
 
 * `vault-status=releasing`
-* `vault-release-delay-micros=<release delay in microseconds>`
+* `vault-release-delay-micros=<release delay>`
 * `vault-release-controllers=<controllers>` (only for custom release controllers)
 * `vault-cancel-controllers=<controllers>` (only for custom cancel controllers)
-* `vault-release-time-micros=<release time in microseconds since the Unix epoch>`
+* `vault-release-time-micros=<release time>`
 * `vault-escape-release=true` (only for escape releases)
 * `vault-release-info="releasing at <release time in ISO 8601>"`
 
-Vault proposals are displayed as pending transfers from the proposer to the vault owner,
-with a memo that gives the request as `request=accept-to-<request>` (e.g., `request=accept-to-request-release`)
-followed by the request's parameters and the key-value pairs of the targeted vault.
-
-Wallets that implement `TransferInstructionV2` also see the available actions:
-`TIA_Custom "cip-XXXX/request-release"` with the release controllers on locked vaults,
-and `TIA_Custom "cip-XXXX/cancel-release"` with the cancel controllers on releasing vaults.
+The accept, reject, and withdraw choices of vaults fail.
+In `TransferInstructionV2`, the `availableActions` of a vault list
+`TIA_Custom "cip-XXXX/request-release"` with the release controllers for locked vaults,
+and `TIA_Custom "cip-XXXX/cancel-release"` with the cancel controllers for releasing vaults.
 
 *Example:* A locked vault of 2M CC with a release delay of 72 hours is displayed as:
 
 * sender: `A`
-* receiver: `cip-XXXX_vault-manager::1220000000000000000000000000000000000000000000000000000000000000abcd`
+* receiver: the vault manager party
 * amount: 2M CC
 * memo: `cip-XXXX/memo:vault-status=locked&vault-release-delay-micros=259200000000&vault-release-delay-info="release takes 3.0 days"`
 
-#### Vault Actions
+### Vault Requests
 
-Vault actions are requested by creating a transfer to the vault manager party with a memo tag that gives the request and its parameters.
-Requests that do not lock new funds ignore the transfer amount and return any input holdings unchanged.
-Wallets SHOULD allow the amount `0.0` for them and not select input holdings in that case.
+Vault requests are made by calling `TransferFactory_Transfer` with a transfer to the vault manager party, whose memo gives the request and its parameters.
+Requests other than creating a vault ignore the transfer amount and return any input holdings unchanged.
+Wallets SHOULD allow the amount `0.0` and not select input holdings in that case.
 
-Release and cancel requests identify the targeted vault by its key.
-Its owner is given by `target-vault-owner=<owner>`, which MAY be omitted when the sender is the owner.
-Requests on vaults with custom controllers MUST include the `vault-release-controllers` and `vault-cancel-controllers` of the targeted vault,
-and they MAY be sent by any controller of the requested action.
-They create a vault proposal if the sender alone does not form a full controller set.
+Release and cancel requests identify the targeted vault by its key:
 
-##### Creating a Vault
+* The owner is given by `target-vault-owner=<owner>`, which MAY be omitted when the sender is the owner.
+* The vault parameters are given by the same key-value pairs as in the memo of the targeted vault, excluding the `-info` fields.
+  They can be copied from that memo.
+
+Requests MAY be sent by any controller of the requested action.
+The transfer instruction returned by the request is:
+
+* the resulting vault, if the request completed and resulted in a vault, or
+* the resulting vault proposal, if the sender alone does not form a full controller set, or
+* none, as a completed transfer, otherwise.
+
+#### Creating a Vault
 
 * sender: `<owner>`
-* receiver: `cip-XXXX_vault-manager::1220000000000000000000000000000000000000000000000000000000000000abcd`
-* amount: `<amount-to-lock>`
-* memo tag: `cip-XXXX/memo:`
+* receiver: the vault manager party
+* amount: `<amount to lock>`
+* memo: `cip-XXXX/memo:`
   * `request=create-vault&`
-  * `vault-release-delay-micros=<release delay in microseconds>`
+  * `vault-release-delay-micros=<release delay>`
   * optionally `&vault-release-controllers=<controllers>`
   * optionally `&vault-cancel-controllers=<controllers>`
 
-*Example:* `A` creates a 2M CC vault with a release delay of 72 hours using this transfer:
+*Example:* `A` creates a 2M CC vault with a release delay of 72 hours and watchtower `W` as an additional cancel controller using this transfer:
 
 * sender: `A`
-* receiver: `cip-XXXX_vault-manager::1220000000000000000000000000000000000000000000000000000000000000abcd`
+* receiver: the vault manager party
 * amount: 2M CC
-* memo tag: `cip-XXXX/memo:request=create-vault&vault-release-delay-micros=259200000000`
+* memo: `cip-XXXX/memo:request=create-vault&vault-release-delay-micros=259200000000&vault-cancel-controllers=[["A"],["W"]]`
 
-With watchtower `W` as an additional cancel controller, the memo tag would be:
-
-* `cip-XXXX/memo:request=create-vault&vault-release-delay-micros=259200000000&vault-cancel-controllers=[["A"],["W"]]`
-
-##### Requesting a Release
+#### Requesting a Release
 
 * sender: `<release controller>`
-* receiver: `cip-XXXX_vault-manager::1220000000000000000000000000000000000000000000000000000000000000abcd`
+* receiver: the vault manager party
 * amount: `<ignored>`
-* memo tag: `cip-XXXX/memo:`
+* memo: `cip-XXXX/memo:`
   * `request=request-release&`
-  * `release-amount=<amount-to-release>&`
-  * `release-delay-start-time=<start time in ISO 8601 format>&`
-  * `vault-status=locked&`
-  * `vault-release-delay-micros=<release delay in microseconds>`
+  * `release-amount=<amount to release>&`
+  * `release-delay-start-time=<start time in ISO 8601>&`
+  * `<key-value pairs of the targeted locked vault>`
 
-The release delay start time MUST obey the bounds given in [Requesting a Release](#requesting-a-release).
-For vaults with default controllers, the vault to release from is identified by its release delay.
+The owner requests an [escape release](#owner-escape-release) by sending the same transfer with `request=request-escape-release`.
 
-The owner requests an [escape release](#owner-escape-release) by sending the same transfer with `request=request-escape-release` instead.
-Its release delay start time MUST be at most 24 hours in the future.
-
-*Example:* `A` requests the release of 500k CC from the vault created above, starting the delay at `2030-01-01T00:00:00Z`:
+*Example:* `A` requests the release of 500k CC from a vault with default controllers and a release delay of 72 hours, starting the delay at `2030-01-01T00:00:00Z`:
 
 * sender: `A`
-* receiver: `cip-XXXX_vault-manager::1220000000000000000000000000000000000000000000000000000000000000abcd`
+* receiver: the vault manager party
 * amount: 0.0 CC
-* memo tag: `cip-XXXX/memo:request=request-release&release-amount=500000&release-delay-start-time=2030-01-01T00:00:00Z&vault-status=locked&vault-release-delay-micros=259200000000`
+* memo: `cip-XXXX/memo:request=request-release&release-amount=500000&release-delay-start-time=2030-01-01T00:00:00Z&vault-status=locked&vault-release-delay-micros=259200000000`
 
 The result is a releasing vault that is displayed as:
 
 * sender: `A`
-* receiver: `cip-XXXX_vault-manager::1220000000000000000000000000000000000000000000000000000000000000abcd`
+* receiver: the vault manager party
 * amount: 500k CC
-* memo tag: `cip-XXXX/memo:vault-status=releasing&vault-release-delay-micros=259200000000&vault-release-time-micros=1893715200000000&vault-release-info="releasing at 2030-01-04T00:00:00Z"`
+* memo: `cip-XXXX/memo:vault-status=releasing&vault-release-delay-micros=259200000000&vault-release-time-micros=1893715200000000&vault-release-info="releasing at 2030-01-04T00:00:00Z"`
 
-##### Cancelling a Release
+#### Cancelling a Release
 
 * sender: `<cancel controller>`
-* receiver: `cip-XXXX_vault-manager::1220000000000000000000000000000000000000000000000000000000000000abcd`
+* receiver: the vault manager party
 * amount: `<ignored>`
-* memo tag: `cip-XXXX/memo:`
+* memo: `cip-XXXX/memo:`
   * `request=cancel-release&`
-  * `vault-status=releasing&`
-  * `vault-release-delay-micros=<release delay in microseconds>&`
-  * `vault-release-time-micros=<release time in microseconds since the Unix epoch>`
-
-The values that identify the releasing vault can be copied from the memo of the releasing vault.
-Escape releases are identified by additionally including `vault-escape-release=true`.
+  * `<key-value pairs of the targeted releasing vault>`
 
 To cancel all releases of a vault, send the same transfer with `request=cancel-all-releases` and without the `vault-release-time-micros` and `vault-escape-release` keys.
 
-*Example:* `A` cancels the release from the previous example:
-
-* sender: `A`
-* receiver: `cip-XXXX_vault-manager::1220000000000000000000000000000000000000000000000000000000000000abcd`
-* amount: 0.0 CC
-* memo tag: `cip-XXXX/memo:request=cancel-release&vault-status=releasing&vault-release-delay-micros=259200000000&vault-release-time-micros=1893715200000000`
-
-The 500k CC are merged back into the locked vault of `A` with a release delay of 72 hours, which again holds 2M CC.
-
-*Example:* Assume `A`'s vault has cancel controllers `[["A"],["W"]]`, and an attacker requested a release with release time `1893715200000000`.
+*Example:* `A`'s vault has cancel controllers `[["A"],["W"]]`, and an attacker requested a release with release time `1893715200000000`.
 The watchtower `W` cancels it with this transfer:
 
 * sender: `W`
-* receiver: `cip-XXXX_vault-manager::1220000000000000000000000000000000000000000000000000000000000000abcd`
+* receiver: the vault manager party
 * amount: 0.0 CC
-* memo tag: `cip-XXXX/memo:request=cancel-release&target-vault-owner=A&vault-status=releasing&vault-release-delay-micros=259200000000&vault-cancel-controllers=[["A"],["W"]]&vault-release-time-micros=1893715200000000`
+* memo: `cip-XXXX/memo:request=cancel-release&target-vault-owner=A&vault-status=releasing&vault-release-delay-micros=259200000000&vault-cancel-controllers=[["A"],["W"]]&vault-release-time-micros=1893715200000000`
 
 `W` alone forms a cancel controller set, so the cancellation executes immediately.
 
-#### Limitations
+### Vault Proposals
 
-The compatibility mode has these limitations:
+Vault proposals implement the `TransferInstruction` interfaces of `TransferInstructionV1` and `TransferInstructionV2`.
+Wallets display them as pending transfers with:
 
-1. Voting on vault proposals requires a wallet that supports accepting and rejecting `TransferInstructionV2` instructions.
-   Wallets that only support `TransferInstructionV1` can create vaults and proposals, but cannot vote on them.
-2. Custom controllers must be typed into the memo, which is error-prone without dedicated wallet support.
-3. Vaults are shown as long-lived pending transfers in the wallet.
+* sender: `<first proposer>`
+* receiver: `<owner>`
+* amount: the amount affected by the request
+* memo: `cip-XXXX/memo:request=accept-to-<request>&<request parameters>&<key-value pairs of the targeted vault>`, e.g., `request=accept-to-request-release&...`
 
-## Token Standard Extension
+Controllers vote using the `TransferInstructionV2` accept and reject choices, and proposers withdraw the proposal using the withdraw choice.
+The `availableActions` of a proposal list the controller sets that can still accept or reject it.
+Wallets that only support `TransferInstructionV1` display proposals, but cannot vote on them.
 
-This section specifies the Daml interfaces and off-ledger API that registries implement to support a full integration of vaults with wallets, watchtowers, and other apps.
-They follow the conventions of [CIP-0056](../cip-0056/cip-0056.md), and use the account and instrument types of Token Standard V2.
+### Wallet and Watchtower Guidance
 
-### Daml Interfaces
+Wallets SHOULD:
 
-The interfaces are defined in a new Daml package `splice-api-token-vault-v1`.
-The following sketch shows their structure; the final definitions will be part of the reference implementation.
-
-```haskell
-module Splice.Api.Token.VaultV1 where
-
--- | The parameters of a vault, which cannot change over its lifetime.
-data VaultSpecification = VaultSpecification with
-    admin : Party
-      -- ^ The registry admin.
-    owner : Party
-      -- ^ The owner of the vaulted funds.
-    instrumentId : InstrumentId
-    releaseDelay : RelTime
-      -- ^ How long it takes from a release request until the funds are released.
-      -- MUST be positive and at most the registry's maximum release delay at creation.
-    releaseControllers : Optional [[Party]]
-      -- ^ Set of sets of parties that can request a release. `None` means `[[owner]]`.
-      -- MUST NOT be empty or contain an empty set.
-    cancelControllers : Optional [[Party]]
-      -- ^ Set of sets of parties that can cancel a release. `None` means `[[owner]]`.
-      -- MUST NOT be empty or contain an empty set.
-  deriving (Eq, Show)
-
-data VaultState
-  = VS_Locked
-  | VS_Releasing with
-      releaseTime : Time
-        -- ^ Time at which the funds are released, unless the release is cancelled first.
-      isEscapeRelease : Bool
-        -- ^ Whether this is an owner escape release, which only cancel controller sets
-        -- that include the owner can cancel.
-  deriving (Eq, Show)
-
-data VaultView = VaultView with
-    specification : VaultSpecification
-    state : VaultState
-    amount : Decimal
-    lockedHoldingCids : [ContractId Holding]
-      -- ^ Holdings locked by the registry to back the vault.
-    originalVaultCid : Optional (ContractId Vault)
-      -- ^ For correlating a vault across its updates, as for transfer instructions.
-    meta : Metadata
-
-interface Vault where
-  viewtype VaultView
-
-  nonconsuming choice Vault_RequestRelease : VaultActionResult
-    -- ^ Request the release of funds from a locked vault.
-    with
-      actors : [Party]
-        -- ^ MUST be a subset of one of the sets of release controllers.
-        -- The release executes immediately if they form a full set,
-        -- and creates a vault proposal otherwise.
-      amount : Optional Decimal
-        -- ^ `None` releases the whole vault.
-      releaseDelayStartTime : Time
-        -- ^ MUST be in the future, and at most 24 hours (default controllers)
-        -- or 90 days (custom controllers) in the future.
-      extraArgs : ExtraArgs
-    controller actors
-    do ...
-
-  nonconsuming choice Vault_RequestEscapeRelease : VaultActionResult
-    -- ^ Request an escape release, using the registry's maximum release delay.
-    -- Always executes immediately.
-    with
-      amount : Optional Decimal
-      releaseDelayStartTime : Time
-        -- ^ MUST be in the future, and at most 24 hours in the future.
-      extraArgs : ExtraArgs
-    controller (view this).specification.owner
-    do ...
-
-  nonconsuming choice Vault_CancelRelease : VaultActionResult
-    -- ^ Cancel the release of a releasing vault before its release time.
-    with
-      actors : [Party]
-        -- ^ MUST be a subset of one of the sets of cancel controllers.
-        -- The cancellation executes immediately if they form a full set,
-        -- and creates a vault proposal otherwise.
-      extraArgs : ExtraArgs
-    controller actors
-    do ...
-
-data VaultActionResult = VaultActionResult with
-    output : VaultActionOutput
-    meta : Metadata
-
-data VaultActionOutput
-  = VAO_Completed with
-      lockedVaultCid : Optional (ContractId Vault)
-        -- ^ The locked vault resulting from the action, if any.
-      releasingVaultCid : Optional (ContractId Vault)
-        -- ^ The releasing vault resulting from the action, if any.
-  | VAO_Proposed with
-      proposalCid : ContractId TransferInstruction
-        -- ^ The vault proposal that the remaining controllers vote on
-        -- using the `TransferInstructionV2` accept and reject choices.
-
-interface VaultFactory where
-  viewtype VaultFactoryView
-
-  nonconsuming choice VaultFactory_CreateVault : VaultFactory_CreateVaultResult
-    -- ^ Lock funds in a new vault, or merge them into an existing one with the same key.
-    with
-      expectedAdmin : Party
-      specification : VaultSpecification
-      amount : Decimal
-        -- ^ MUST be at least the minimum vault amount, unless it is `0.0`.
-      inputHoldingCids : [ContractId Holding]
-      requestedAt : Time
-      extraArgs : ExtraArgs
-    controller specification.owner
-    do ...
-
-  nonconsuming choice VaultFactory_CancelAllReleases : VaultActionResult
-    -- ^ Cancel all releasing vaults with the given specification, up to a registry-defined limit.
-    with
-      actors : [Party]
-        -- ^ MUST be a subset of one of the sets of cancel controllers.
-      specification : VaultSpecification
-      extraArgs : ExtraArgs
-    controller actors
-    do ...
-
-  nonconsuming choice VaultFactory_GetParameters : VaultParameters
-    -- ^ Fetch the current registry bounds for an instrument.
-    with
-      actors : [Party]
-      instrumentId : InstrumentId
-      extraArgs : ExtraArgs
-    controller actors
-    do ...
-
-data VaultFactory_CreateVaultResult = VaultFactory_CreateVaultResult with
-    vaultCid : ContractId Vault
-    senderChangeCids : [ContractId Holding]
-    meta : Metadata
-
-data VaultParameters = VaultParameters with
-    maximumReleaseDelay : RelTime
-    minimumVaultAmount : Decimal
-    meta : Metadata
-```
-
-Registries MUST implement the following:
-
-1. Vault holdings are locked with `holders = [admin]`, and with `expiresAt = None` for locked vaults and `expiresAt = Some releaseTime` for releasing vaults.
-2. The funds of a vault can only be paid out to its owner.
-3. All parties in the release and cancel controllers are observers of the vault.
-4. Vault contracts also implement `TransferInstructionV1` and `TransferInstructionV2` as specified in the [compatibility mode](#vault-display-in-wallets), so that wallets without a full integration display them.
-   Their accept, reject, and withdraw choices fail.
-
-5. Vault proposals implement `TransferInstructionV2` (and `TransferInstructionV1` for display),
-   with the accept, reject, and withdraw choices implementing the voting specified in [Authorization in Separate Steps](#authorization-in-separate-steps).
-   Their `availableActions` list the controller sets that can still accept or reject.
-
-Reusing `TransferInstructionV2` for voting means that wallets need no new interface to take part in the authorization of vault actions.
-
-### Off-Ledger API
-
-Registries extend their off-ledger API with these endpoints, analogous to those of `transfer-instruction-v2`:
-
-* `POST /registry/vault/v1/vault-factory`: returns the vault factory and the choice context for creating a vault or cancelling all releases.
-* `POST /registry/vault/v1/{vaultId}/choice-contexts/request-release`: returns the choice context for `Vault_RequestRelease` and `Vault_RequestEscapeRelease`.
-* `POST /registry/vault/v1/{vaultId}/choice-contexts/cancel-release`: returns the choice context for `Vault_CancelRelease`.
-* `GET /registry/vault/v1/parameters/{instrumentId}`: returns the current maximum release delay and minimum vault amount for the instrument.
-
-Registries that support vaults list `splice-api-token-vault-v1` in the `supportedApis` of their instruments in the [metadata API](https://github.com/canton-network/splice/blob/main/token-standard/splice-api-token-metadata-v1/openapi/token-metadata-v1.yaml).
-
-### Wallet and Watchtower Integration
-
-Wallets with a full integration SHOULD:
-
-* show vaults separately from other locked holdings, including their release delay and, for releasing vaults, their release time;
-* let owners choose release and cancel controllers when creating a vault;
+* show vaults separately from other pending transfers, including their release delay and, for releasing vaults, their release time;
+* offer input forms for vault requests, so that users need not type memos;
 * warn owners before they choose a release delay that is shorter than the time they need to detect a stolen key and rotate it.
 
 Watchtowers SHOULD subscribe to the creation of releasing vaults and vault proposals whose cancel controllers include them,
@@ -678,13 +499,13 @@ The Amulet registry implements vaults for CC as follows.
 The `AmuletConfig` gets an optional vault configuration with these parameters, which can be changed by SV voting:
 
 * `vaultMaximumReleaseDelay`: default 30 days.
-* `vaultMinimumAmount`: default 10,000 CC, which matches the CIP-0127 minimum lock amount.
+* `vaultMinimumAmount`: default 10,000 CC.
 
 Vaults can be created once SVs have voted to set the vault configuration.
 
 ### Implementation Approach
 
-The implementation reuses the building blocks of the [`GovernanceLock` implementation](https://github.com/canton-network/splice/tree/main/daml/splice-amulet/daml/Splice/GovernanceLock.daml),
+The implementation reuses the building blocks of the [`GovernanceLock` implementation](https://github.com/canton-network/splice/tree/main/daml/splice-amulet/daml/Splice/GovernanceLock.daml) of CIP-0127,
 including the support for custom controllers built on the [`locking/m2` branch](https://github.com/canton-network/splice-sv-fa-locking/tree/locking/m2):
 
 * Vaults are a new template that is signed by the DSO party and the owner, and that holds a `LockedAmulet` locked for the DSO party.
@@ -692,20 +513,16 @@ including the support for custom controllers built on the [`locking/m2` branch](
 * Releasing splits the `LockedAmulet` into a locked part and a part whose lock expires at the release time, analogous to how unlocking a governance lock creates a vesting lock.
 * Custom controllers reuse `Splice.GovernanceLock.Controllers`, and vault proposals reuse the generic proposal and voting flow of `Splice.GovernanceLock.Proposal`.
 * The memo encoding and parsing reuse `Splice.Util.Memo`.
-* The Amulet `TransferFactory` handles transfers to the vault manager party, in the same way it handles transfers to the CIP-0127 lock manager party.
+* The Amulet `TransferFactory` handles transfers to the vault manager party, in the same way it handles transfers to the governance lock manager party.
 * SV automation archives releasing vaults after their release time, analogous to the archival of fully vested governance locks.
 
 As for governance locks, all locking and unlocking happens through zero-fee transfers.
 
 ## Delivery Plan
 
-We propose to deliver vaults in the following increments:
-
-1. **Daml interfaces and off-ledger API:** publish `splice-api-token-vault-v1` and the OpenAPI specification, so that registries and wallets can start integrating.
-2. **CC vaults in compatibility mode:** support CC vaults with default and custom controllers via two-step transfers, including the configuration parameters and SV automation.
+1. **CC vaults:** implement vaults for CC, including the configuration parameters and SV automation.
    This builds on the custom controller support for governance locks, and can be delivered once that has landed.
-3. **CC vaults via the Daml interfaces:** implement `splice-api-token-vault-v1` for CC vaults.
-4. **Wallet and watchtower integrations:** led by wallet providers and watchtower operators.
+2. **Wallet and watchtower integrations:** led by wallet providers and watchtower operators.
 
 # Motivation
 
@@ -728,7 +545,7 @@ We optimized the design for the following priorities:
 1. Protect against theft via stolen signing keys, without adding a way for anybody else to take the funds.
 2. Keep vault semantics simple enough for owners to reason about and for any registry to implement.
 3. Allow any wallet that supports two-step transfers to use vaults from day one.
-4. Reuse the patterns, and much of the code, of CIP-0127 governance locks.
+4. Minimize the delivery cost by reusing the implementation of governance locks.
 
 ## Relation to Bitcoin Vaults
 
@@ -773,7 +590,7 @@ We consider this acceptable because the cleanup is needed anyway: after a key co
 A recovery party protects only the vaulted funds.
 
 We therefore do not include a recovery party in this CIP.
-A recovery party can be added in a backwards-compatible way, as an optional field of the vault specification, should a concrete need arise.
+A recovery party can be added in a backwards-compatible way, as an optional vault parameter, should a concrete need arise.
 
 ### Residual Risks
 
@@ -804,18 +621,21 @@ The mapping above has these limits:
 
 ## Alternatives Considered
 
+* **Dedicated Daml interfaces and off-ledger API for vaults:** a vault-specific API would give wallets and apps typed access to vaults.
+  However, it requires every wallet to integrate a new API before owners can use vaults, and it doubles the API surface that registries must implement and maintain.
+  The governance locks of [CIP-0127](../cip-0127/cip-0127.md) started out with both a compatibility mode and planned dedicated interfaces, and ended up using the token standard transfer APIs only.
+  We follow that experience.
 * **Recovery party fixed at vault creation:** a direct copy of the Bitcoin design.
   The cancel controllers could sweep a vault into a locked "pending recovery" contract that a recovery party accepts later.
   This additionally covers compromised namespace keys and hosting participants, and avoids the cleanup of authority stored in contracts.
-  However it requires owners to manage a second party, adds a third vault state and its own off-ledger API, and complicates the compatibility mode.
+  However it requires owners to manage a second party, and adds a third vault state with its own requests.
   See [Relation to Bitcoin Vaults](#relation-to-bitcoin-vaults) for why we consider cancel plus key rotation sufficient.
-* **Linear vesting over the release delay:** CIP-0127 vesting locks release funds linearly.
-  For vaults this would allow an attacker to take part of the funds before the owner reacts, and it requires a pull-based withdrawal step.
+* **Linear vesting over the release delay:** this would allow an attacker to take part of the funds before the owner reacts, and it requires a pull-based withdrawal step.
   Releasing all funds at the end of the delay is simpler and better aligned with the purpose of vaults.
 * **Mutable vault parameters:** letting owners change the release delay or controllers in place would require a delay for every change that weakens the protection.
   Releasing and creating a new vault achieves the same effect with the existing mechanisms.
-* **Transfers and substitutions of vaults:** these are central to CIP-0127, because governance locks back an obligation of the lock subject.
-  Vaults have no subject; transferring vaulted funds is a release followed by a transfer.
+* **Transferring vaults between owners:** transferring vaulted funds is a release followed by a transfer.
+  A direct transfer would need its own protection against stolen keys.
 * **Fixed maximum release delay without registry configuration:** different assets and jurisdictions have different needs.
   A per-registry, per-instrument maximum lets each registry decide, and lets SVs decide for CC.
 * **Grandfathering the release delay of existing vaults when the maximum is lowered:**
@@ -826,7 +646,7 @@ The mapping above has these limits:
   The alternative of bounding the number of cancellations would let an attacker with the owner key exhaust them.
 * **Cancelling only individual releases:** an attacker could split a vault into many partial releases, each of which a watchtower would need to cancel separately, paying traffic for each.
   Cancelling all releases of a vault at once keeps the cost of the defence low.
-* **No minimum vault amount:** as for CIP-0127, every vault consumes storage on the registry's nodes.
+* **No minimum vault amount:** every vault consumes storage on the registry's nodes.
   A minimum amount prevents dust vaults without restricting legitimate use.
 
 # Reference Implementation
