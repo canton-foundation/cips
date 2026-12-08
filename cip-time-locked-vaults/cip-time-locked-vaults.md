@@ -78,9 +78,9 @@ The [Canton Coin implementation](#canton-coin-implementation) specifies the para
 Vaults are created by their owner.
 The owner specifies:
 
-* the instrument to lock
-* the amount to lock
-* the release delay
+* the instrument to lock;
+* the amount to lock;
+* the release delay;
 * optionally, a list of watchtowers.
 
 The funds are taken from the owner's holdings, which the owner provides as inputs.
@@ -158,7 +158,7 @@ The vault is locked again.
 The attacker can request the release again, and `W` cancels it again.
 Meanwhile `A` uses their offline namespace key to replace the stolen signing key.
 From then on, the attacker can no longer act as `A`.
-`A` then cleans up after the compromise, as described in the [threat model](#threat-model).
+`A` then handles the other effects of the compromise before releasing funds again.
 
 #### Changing Vault Parameters
 
@@ -226,7 +226,8 @@ Vaults protect against three classes of attacks, which differ in how the attacke
    The owner revokes the insider's access, or rotates the keys the insider had access to.
 
 In all three cases, the attacker can sign any transaction as the owner while the compromise lasts.
-After a compromise, owners MUST therefore clean up as described in [Residual Risks](#residual-risks).
+Vaults only protect the vaulted funds.
+Owners handle the other effects of a compromise as for any compromise, in particular contracts the attacker created with their authority, before letting releases complete.
 
 #### Preconditions
 
@@ -241,21 +242,21 @@ Vaults provide this protection only under these preconditions:
    The release delay is longer than the time the owner needs to detect a release, cancel it, and cut off the attacker,
    which for a stolen key includes bringing the namespace key online and rotating the signing key on every synchronizer that hosts the party.
 3. **The attacker cannot silence alerts to watchtowers and owner.**
-   The attacker, in particular an insider, controls neither the watchtowers nor the channel through which the owner tells its watchtowers which releases to expect.
-   For vaults without watchtowers, protection against insiders rests entirely on the owner detecting and cancelling the release in time.
-
-^^ adjust text to new heading
+   The watchtowers and the owner see every release request, and can alert each other about unexpected ones.
+   The attacker, in particular an insider, can thus control neither the watchtowers, nor the channel through which the owner tells its watchtowers which releases to expect,
+   nor the channel through which the watchtowers alert the owner.
+   For vaults without watchtowers, the owner alone must detect and cancel unexpected releases in time.
 
 #### Residual Risks
 
 Vaults leave these risks:
 
-2. **Attacker can change the party's keys or hosting.** If precondition 1 fails, the owner cannot cut off the attacker.
+1. **Attacker can change the party's keys or hosting.** If precondition 1 fails, the owner cannot cut off the attacker.
    Watchtowers can still cancel every release, so the funds are frozen, not stolen, but recovering them requires means outside this CIP.
 
    Owners SHOULD keep the namespace key offline or use a decentralized namespace.
    Owners that do not trust the operator of their hosting participant SHOULD use external parties, hosted with a confirmation threshold of at least two independent participants.
-3. **Malicious watchtowers.** A watchtower can cancel every release, and thereby freeze the funds, possibly forever, but it cannot take them.
+2. **Malicious watchtowers.** A watchtower can cancel every release, and thereby freeze the funds, possibly forever, but it cannot take them.
    Owners accept this risk when they choose watchtowers.
 
 See the [Rationale](#rationale) for how this relates to vaults on other chains.
@@ -270,9 +271,9 @@ and apps such as watchtowers integrate by reading and creating transfers.
 ### Discovery
 
 Registries announce per instrument whether they support vaults, and with which bounds,
-via a new optional `timeLockedVaults` field of the `Instrument` schema of the token metadata API (`splice-api-token-metadata-v1`) of CIP-0056:
-
-^^ add link
+via a new optional `timeLockedVaults` field of the `Instrument` schema of the
+[token metadata API](https://github.com/canton-network/splice/blob/main/token-standard/splice-api-token-metadata-v1/openapi/token-metadata-v1.yaml)
+(`splice-api-token-metadata-v1`) of [CIP-0056](../cip-0056/cip-0056.md):
 
 ```json
 "timeLockedVaults": {
@@ -281,8 +282,7 @@ via a new optional `timeLockedVaults` field of the `Instrument` schema of the to
 }
 ```
 
-All values are decimal numbers encoded as strings, like the `totalSupply` of an instrument.
-They follow the conventions of the token metadata API, not the [memo formats](#memo-encoding).
+All values are decimal numbers encoded as strings, like the `totalSupply` of an instrument, and use the same decimal format as [memos](#memo-encoding).
 The presence of the field signals that the instrument supports vaults.
 Wallets SHOULD only offer vaults for instruments that have this field, and SHOULD use its values to validate vault requests before submitting them.
 The field is backwards compatible: existing clients ignore it.
@@ -317,7 +317,7 @@ The key `vault-watchtowers` is omitted for vaults without watchtowers.
 
 ### Vault Holdings
 
-The funds of a vault are held in holdings of the owner that are locked with `holders = [admin]`.
+Registries that hold the funds of a vault in locked holdings of the owner, as described in [Completing a Release](#completing-a-release), lock them with `holders = [admin]`.
 The lock has no expiry for locked vaults, and `expiresAt = releaseTime` for releasing vaults.
 The lock context is `cip-XXXX vault`.
 
