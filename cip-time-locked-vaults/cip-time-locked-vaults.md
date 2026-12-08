@@ -229,20 +229,32 @@ i.e., through the `TransferFactory` and `TransferInstruction` interfaces of `Tra
 Wallets that support two-step transfers can thus display vaults and act on them without changes,
 and apps such as watchtowers integrate by reading and creating transfers.
 
-### Encoding
+### Self-Transfers with a Vault Memo
 
 Vaults and vault requests are represented as *self-transfers* of the owner, i.e., transfers whose sender and receiver are both the owner.
-They are identified by their memo, which starts with `cip-XXXX/memo:`.
+They are identified by their memo, i.e., the value of the `splice.lfdecentralizedtrust.org/reason` metadata key, which starts with `cip-XXXX/memo:`.
 Registries that implement time-locked vaults MUST treat every self-transfer with such a memo as a vault request, and MUST reject all other transfers with such a memo.
 
-Vault parameters and requests are encoded in the transfer's memo, as that is what wallets let users enter and display:
+The memo encodes the vault parameters and requests, as the memo is what wallets let users enter and display.
+Every memo follows the same rules:
 
-* The memo (the value of the `splice.lfdecentralizedtrust.org/reason` metadata key) starts with `cip-XXXX/memo:`,
-  followed by key-value pairs written as `key=value` and separated by `&`.
-* Durations are given in microseconds, and times in microseconds since the Unix epoch, so that they round-trip exactly
-  when copied from a displayed vault into a request.
-* Watchtowers are given as a JSON list of party ids, e.g., `["W1","W2"]`.
-  The key `vault-watchtowers` is omitted for vaults without watchtowers.
+1. It starts with the prefix `cip-XXXX/memo:`.
+2. It continues with `key=value` pairs, joined by `&`. There is no `&` directly after the prefix.
+3. The keys appear in the order that the template of the request or vault lists them.
+4. It contains no spaces or line breaks.
+
+Values use these formats:
+
+| Value         | Format                                                                 | Example                  |
+|---------------|------------------------------------------------------------------------|--------------------------|
+| Amount        | A plain decimal number, without commas, spaces, or units               | `500000`                 |
+| Release delay | A plain decimal number of hours                                        | `72`, `0.5`              |
+| Time          | ISO 8601 in UTC, ending in `Z`                                         | `2030-01-04T00:00:00Z`   |
+| Watchtowers   | A JSON list of full party ids                                          | `["W1::1220…","W2::1220…"]` |
+
+Registries display release delays and times in the shortest form that represents them exactly,
+so that values copied from a displayed vault into a request identify that vault.
+The key `vault-watchtowers` is omitted for vaults without watchtowers.
 
 ### Holdings
 
@@ -250,7 +262,7 @@ The funds of a vault are held in holdings of the owner that are locked with `hol
 The lock has no expiry for locked vaults, and `expiresAt = releaseTime` for releasing vaults.
 The lock context is `cip-XXXX vault`.
 
-### Vault Display
+### Vaults
 
 Every vault is a contract that implements the `TransferInstruction` interfaces of `TransferInstructionV1` and `TransferInstructionV2`.
 Wallets thus display it as a pending transfer with:
@@ -259,91 +271,130 @@ Wallets thus display it as a pending transfer with:
 * receiver: `<owner>`
 * amount: the vault amount
 * input holdings: the locked holdings backing the vault
-* memo: `cip-XXXX/memo:<vault-parameters>`
+* memo: one of the templates below
 
-Locked vaults have these key-value pairs:
+The memo of a vault lists the vault's state first, followed by its parameters,
+so that owners can read it without a separate human-readable description.
 
-* `vault-status=locked`
-* `vault-release-delay-micros=<release delay>`
-* `vault-watchtowers=<watchtowers>` (only if the vault has watchtowers)
+**Memo of a locked vault:**
 
-Releasing vaults have these key-value pairs:
+```
+cip-XXXX/memo:vault-status=locked&vault-release-delay-hours=<release delay>&vault-watchtowers=<watchtowers>
+```
 
-* `vault-status=releasing`
-* `vault-release-delay-micros=<release delay>`
-* `vault-watchtowers=<watchtowers>` (only if the vault has watchtowers)
-* `vault-release-time-micros=<release time>`
+**Memo of a releasing vault:**
 
-The accept and withdraw choices of vaults fail.
-The reject choice [cancels a release](#release-cancellation); it fails for locked vaults.
-Wallets that only support `TransferInstructionV1` may offer the owner to accept or withdraw a vault, as the owner is both sender and receiver; these actions fail without effect.
+```
+cip-XXXX/memo:vault-status=releasing&vault-release-time=<release time>&vault-release-delay-hours=<release delay>&vault-watchtowers=<watchtowers>
+```
 
-REVIEW: make this ^^ paragraph more clear
+A releasing vault keeps the release delay and watchtowers of the vault it was released from.
+They are part of the [vault key](#automatic-vault-merging), so that a cancelled release merges back into the locked vault it came from,
+and they tell the owner and watchtowers which vault a release belongs to.
 
-*Example:* A locked vault of 2M CC with a release delay of 72 hours is displayed as:
+*Example:* A locked vault of 2M CC with a release delay of 72 hours and watchtower `W` is displayed as:
 
 * sender: `A`
 * receiver: `A`
-* amount: 2M CC
-* memo: `cip-XXXX/memo:vault-status=locked&vault-release-delay-micros=259200000000`
+* amount: 2000000 CC
+* memo: `cip-XXXX/memo:vault-status=locked&vault-release-delay-hours=72&vault-watchtowers=["W"]`
+
+#### Choices and Status
+
+The choices of the `TransferInstruction` interfaces have this effect on vaults:
+
+| Choice                                               | Locked vault | Releasing vault                                       |
+|------------------------------------------------------|--------------|-------------------------------------------------------|
+| Accept (V1 and V2)                                   | fails        | fails                                                 |
+| Withdraw (V1 and V2)                                 | fails        | fails                                                 |
+| Reject (V1), by the owner                            | fails        | [cancels the release](#release-cancellation)          |
+| Reject (V2), by the owner or one of the watchtowers  | fails        | [cancels the release](#release-cancellation)          |
+
+The interface views report:
+
+* `availableActions` (V2): empty for a locked vault, and `TIA_Reject` with `[[owner], [W1], ..., [Wn]]` for a releasing vault with watchtowers `W1` to `Wn`.
+* status (V1): `TransferPendingInternalWorkflow`.
+* `executeBefore`: the maximum time for a locked vault, and the release time for a releasing vault.
+* `expiresAt` (V2): empty for a locked vault, and the release time for a releasing vault.
+
+Wallets SHOULD NOT offer to accept or withdraw a vault.
+Wallets that only support `TransferInstructionV1` may still offer these actions to the owner, as the owner is both sender and receiver of the vault.
+Such attempts fail without effect.
 
 ### Vault Requests
 
 Vault requests are made by calling `TransferFactory_Transfer` with a self-transfer whose memo gives the request and its parameters.
-Release requests ignore the transfer amount and return any input holdings unchanged.
-Wallets SHOULD allow the amount `0.0` and not select input holdings in that case.
-
-Release requests identify the targeted vault of the owner by the same key-value pairs as in the memo of the targeted vault.
-They can be copied from that memo.
+The `executeBefore` of a request is an ordinary deadline for the request, as for any other transfer.
+Requests that do not lock additional funds ignore the transfer amount and return any input holdings unchanged.
+Wallets SHOULD allow the amount `0` and not select input holdings in that case.
 
 The result of a request is the resulting vault, as a pending transfer instruction.
 
+| Action               | Who sends it               | Amount             | How                                                       |
+|----------------------|----------------------------|--------------------|-----------------------------------------------------------|
+| Create a vault       | Owner                      | The amount to lock | [Vault creation request](#vault-creation-request)        |
+| Top up a vault       | Owner                      | The amount to add  | [Vault creation request](#vault-creation-request) with the parameters of the existing vault |
+| Merge vaults         | Owner                      | `0`                | [Vault creation request](#vault-creation-request) with the parameters of the existing vaults |
+| Request a release    | Owner                      | `0`                | [Release request](#release-request)                       |
+| Cancel a release     | Owner or a watchtower      | n/a                | [Reject the releasing vault](#release-cancellation)       |
+
 #### Vault Creation Request
 
-* sender: `<owner>`
-* receiver: `<owner>`
-* amount: `<amount to lock>`
-* memo: `cip-XXXX/memo:`
-  * `request=create-vault&`
-  * `vault-release-delay-micros=<release delay>`
-  * optionally `&vault-watchtowers=<watchtowers>`
+**Memo template:**
+
+```
+cip-XXXX/memo:request=create-vault&vault-release-delay-hours=<release delay>&vault-watchtowers=<watchtowers>
+```
+
+| Key                         | Value                                                                                      |
+|-----------------------------|--------------------------------------------------------------------------------------------|
+| `request`                   | `create-vault`                                                                             |
+| `vault-release-delay-hours` | The release delay in hours. It must be positive and at most the maximum release delay.     |
+| `vault-watchtowers`         | Optional. The watchtowers of the vault.                                                    |
+
+A creation request with the same parameters as an existing locked vault tops it up, as the new vault is [merged](#automatic-vault-merging) into the existing one.
+A creation request with amount `0` creates no new vault, and only merges existing locked vaults with the given parameters.
+It fails if no such vault exists.
 
 *Example:* `A` creates a 2M CC vault with a release delay of 72 hours and watchtower `W` using this transfer:
 
 * sender: `A`
 * receiver: `A`
-* amount: 2M CC
-* memo: `cip-XXXX/memo:request=create-vault&vault-release-delay-micros=259200000000&vault-watchtowers=["W"]`
+* amount: 2000000 CC
+* memo: `cip-XXXX/memo:request=create-vault&vault-release-delay-hours=72&vault-watchtowers=["W"]`
 
 #### Release Request
 
-* sender: `<owner>`
-* receiver: `<owner>`
-* amount: `<ignored>`
-* executeBefore: the release time
-* memo: `cip-XXXX/memo:`
-  * `request=request-release&`
-  * `release-amount=<amount to release>&`
-  * `<key-value pairs of the targeted locked vault>`
+**Memo template:**
 
-The release time is given by the transfer's `executeBefore` field.
-`executeBefore` minus the release delay MUST be in the future, and at most 24 hours in the future.
+```
+cip-XXXX/memo:request=request-release&release-amount=<amount>&release-time=<time>&<memo of the locked vault, without its prefix>
+```
 
-*Example:* `A` requests the release of 500k CC from a vault without watchtowers and a release delay of 72 hours, with release time `2030-01-04T00:00:00Z`:
+| Key              | Value                                                                                                     |
+|------------------|-----------------------------------------------------------------------------------------------------------|
+| `request`        | `request-release`                                                                                         |
+| `release-amount` | The amount to release. To release the whole vault, use the full vault amount.                             |
+| `release-time`   | The release time. It must be at least the release delay in the future when the registry processes the request, and at most the release delay plus 24 hours in the future. |
+| `vault-status`, `vault-release-delay-hours`, `vault-watchtowers` | Copied from the memo of the locked vault.                 |
+
+The easiest way to build the memo is to copy the memo of the locked vault,
+and to insert `request=request-release&release-amount=<amount>&release-time=<time>&` directly after the prefix.
+
+*Example:* `A` requests the release of 500k CC from the vault above, with release time `2030-01-04T00:00:00Z`:
 
 * sender: `A`
 * receiver: `A`
-* amount: 0.0 CC
-* executeBefore: `2030-01-04T00:00:00Z`
-* memo: `cip-XXXX/memo:request=request-release&release-amount=500000&vault-status=locked&vault-release-delay-micros=259200000000`
+* amount: 0 CC
+* memo: `cip-XXXX/memo:request=request-release&release-amount=500000&release-time=2030-01-04T00:00:00Z&vault-status=locked&vault-release-delay-hours=72&vault-watchtowers=["W"]`
 
-The request must be submitted before `2030-01-01T00:00:00Z`.
+The registry must process the request between `2029-12-31T00:00:00Z` and `2030-01-01T00:00:00Z`.
 The result is a releasing vault that is displayed as:
 
 * sender: `A`
 * receiver: `A`
-* amount: 500k CC
-* memo: `cip-XXXX/memo:vault-status=releasing&vault-release-delay-micros=259200000000&vault-release-time-micros=1893715200000000`
+* amount: 500000 CC
+* memo: `cip-XXXX/memo:vault-status=releasing&vault-release-time=2030-01-04T00:00:00Z&vault-release-delay-hours=72&vault-watchtowers=["W"]`
 
 ### Release Cancellation
 
@@ -351,19 +402,24 @@ Releases are cancelled by rejecting the releasing vault:
 
 * The owner, as the receiver of the self-transfer, can use the reject choice of either `TransferInstructionV1` or `TransferInstructionV2`.
 * Watchtowers use the reject choice of `TransferInstructionV2` with themselves as the actor.
-  The `availableActions` of a releasing vault thus list `TIA_Reject` for the owner and each watchtower.
 
-A watchtower that sees several unexpected releases rejects all of them in a single transaction.
-
-REVIEW: ^^ refer to the token-standard-wallet-utils template that can be used for that. Don't require it, but add the pointer.
+A watchtower that sees several unexpected releases can reject all of them in a single transaction,
+e.g., using the `BatchingUtility` template of the
+[`splice-util-token-standard-wallet`](https://github.com/canton-network/splice/tree/main/daml/splice-util-token-standard-wallet) package.
+Using it is not required.
 
 ### Wallet and Watchtower Guidance
 
 Wallets SHOULD show vaults separately from other pending transfers and from ordinary self-transfers, offer input forms for vault requests, and warn owners against release delays shorter than the time they need to detect a stolen key and rotate it.
+Wallets SHOULD validate vault requests against the [registry bounds](#registry-bounds) before submitting them.
 
-Watchtowers SHOULD cancel all releases that the owner did not tell them to expect, and alert the owner about them.
+Watchtowers SHOULD alert the owner about every release request.
+They MAY additionally cancel releases automatically according to a policy agreed with the owner,
+e.g., cancel all releases that the owner did not announce to them beforehand.
 
-^^ make guidance two staged: watchtower should alert owner, and may also implement automatic cancellation policies.
+Watchtowers act through the reject choice of the registry's vault contracts.
+The participant hosting a watchtower MUST thus keep its vetted packages up to date with the registry's, as otherwise the watchtower's cancellations fail.
+Registry and wallet operators already run such infrastructure, and are thus in a good position to offer watchtower services.
 
 ## Canton Coin Implementation
 
@@ -507,10 +563,11 @@ Note sure about this ^^. Only contracts vetted by the hosting validator nodes ca
 * **A dedicated action to cancel all releases of a vault:** this would protect watchtowers against an attacker that splits a vault into many partial releases.
   However it is difficult to implement under Daml's UTXO semantics, and it is no better than rejecting all the releasing vaults in a single transaction.
 * **A separate request to cancel a release:** rejecting the transfer instruction that represents the releasing vault reuses an action that wallets already support.
-* **A separate memo field for the release time:** reusing the transfer's `executeBefore` field avoids an extra field, and wallets already let users set it.
-
-Question: is this field usage documented?
-
+* **The transfer's `executeBefore` as the release time of a release request:** this would avoid a memo key.
+  However, the token standard defines `executeBefore` as the deadline for executing a transfer, and wallets fill it with a default that users rarely change.
+  A memo key keeps the request self-contained and consistent with the other vault parameters.
+* **Durations and times in microseconds:** these round-trip exactly, but they are hard to read and to edit.
+  Release delays in decimal hours and times in ISO 8601 are readable, and still round-trip exactly as registries display them in their exact shortest form.
 * **No minimum vault amount:** every vault consumes storage on the registry's nodes.
   A minimum amount prevents dust vaults without restricting legitimate use.
 
