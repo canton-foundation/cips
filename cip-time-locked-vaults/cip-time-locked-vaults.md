@@ -10,6 +10,8 @@ License: CC0-1.0
 Requires: CIP-0056
 </pre>
 
+TODO: undo the change to reuse `executeBefore`, it's too confusing and distracting
+
 # Abstract
 
 This CIP specifies an extension for token standard registries to support **time-locked vaults** and requires Canton Coin (CC) to implement it.
@@ -78,11 +80,14 @@ The [Canton Coin implementation](#canton-coin-implementation) specifies the para
 Vaults are created by their owner.
 The owner specifies:
 
-* the instrument and the amount to lock, which MUST be at least the minimum vault amount;
-* the release delay, which MUST be positive and at most the maximum release delay;
+* the instrument to lock
+* the amount to lock
+* the release delay
 * optionally, a list of watchtowers.
 
 The funds are taken from the owner's holdings, which the owner provides as inputs.
+The amount to lock MUST be at least the minimum vault amount, and
+the release delay MUST be positive and at most the maximum release delay, as explained in [Registry Bounds](#registry-bounds).
 
 #### Watchtowers
 
@@ -124,7 +129,7 @@ For a partial release, the remaining locked vault MUST hold at least the minimum
 #### Completing a Release
 
 At the release time, the funds of a releasing vault become available to the owner without further action.
-Registries implement this by locking the holdings of a releasing vault with a lock that expires at the release time.
+Registries MAY implement this by locking the holdings of a releasing vault with a lock that expires at the release time.
 Wallets MUST treat holdings with expired locks as available funds, i.e., include them in the owner's available balance and use them as inputs to transfers.
 
 Registries MAY archive releasing vaults after their release time to reclaim storage.
@@ -231,27 +236,22 @@ Vaults provide this protection only under these preconditions:
 
 1. **The attacker cannot change the party's keys or hosting.**
    Access to the party's signing keys or to the system that signs for it, including the access of insiders, does not grant access to its namespace key.
-   For an external party, its transaction signing keys are distinct from its namespace key,
+   For an external party, this holds if its transaction signing keys are distinct from its namespace key,
    and its namespace root key is kept offline, or it uses a decentralized namespace whose threshold the attacker cannot reach.
-   For a local party, the attacker has no administrative access to its hosting participant.
+   For a local party, this holds if the attacker has no administrative access to its hosting participant.
 2. **The release delay exceeds the response time.**
    The release delay is longer than the time the owner needs to detect a release, cancel it, and cut off the attacker,
    which for a stolen key includes bringing the namespace key online and rotating the signing key on every synchronizer that hosts the party.
-3. **The watchtowers are independent of the attacker.**
+3. **The attacker cannot silence alerts to watchtowers and owner.**
    The attacker, in particular an insider, controls neither the watchtowers nor the channel through which the owner tells its watchtowers which releases to expect.
    For vaults without watchtowers, protection against insiders rests entirely on the owner detecting and cancelling the release in time.
+
+^^ adjust text to new heading
 
 #### Residual Risks
 
 Vaults leave these risks:
 
-1. **Authority stored in contracts.** While the attacker can sign as the owner, they can create contracts that let them act with the owner's authority after they are cut off,
-   e.g., `TransferCommand` contracts of CC with an attacker-controlled delegate.
-   If such a contract exists when a release completes, the attacker can drain the released funds.
-   Owners MUST therefore cancel all releases requested during the compromise, and archive such contracts before letting releases complete.
-
-   The review is bounded, as the attacker can only create contracts of templates vetted by the owner's hosting participants.
-   If a contract cannot be archived by the owner alone, the owner keeps the funds in the vault by cancelling releases.
 2. **Attacker can change the party's keys or hosting.** If precondition 1 fails, the owner cannot cut off the attacker.
    Watchtowers can still cancel every release, so the funds are frozen, not stolen, but recovering them requires means outside this CIP.
 
@@ -259,8 +259,6 @@ Vaults leave these risks:
    Owners that do not trust the operator of their hosting participant SHOULD use external parties, hosted with a confirmation threshold of at least two independent participants.
 3. **Malicious watchtowers.** A watchtower can cancel every release, and thereby freeze the funds, possibly forever, but it cannot take them.
    Owners accept this risk when they choose watchtowers.
-4. **Governance of the registry.** The registry admin enforces the locks.
-   Owners trust the registry, as they do for all their holdings of its instruments.
 
 See the [Rationale](#rationale) for how this relates to vaults on other chains.
 
@@ -276,10 +274,12 @@ and apps such as watchtowers integrate by reading and creating transfers.
 Registries announce per instrument whether they support vaults, and with which bounds,
 via a new optional `timeLockedVaults` field of the `Instrument` schema of the token metadata API (`splice-api-token-metadata-v1`) of CIP-0056:
 
+^^ add link
+
 ```json
 "timeLockedVaults": {
-  "maxReleaseDelayHours": "720",
-  "minVaultAmount": "10000"
+  "maxReleaseDelayHours": "720.0",
+  "minVaultAmount": "10000.0"
 }
 ```
 
@@ -373,7 +373,7 @@ The choices of the `TransferInstruction` interfaces have this effect on vaults:
 The interface views report:
 
 * status (V1): `TransferPendingInternalWorkflow`.
-* `executeBefore`: the maximum Daml time `9999-12-31T23:59:59.999999Z` for a locked vault, and the release time for a releasing vault.
+* `executeBefore`: the maximum Daml time `9999-12-31T23:59:59.999999Z`
 * `expiresAt` (V2): empty for a locked vault, and the release time for a releasing vault.
 * `availableActions` (V2): empty for a locked vault, and `TIA_Reject` with `[[owner], [W1], ..., [Wn]]` for a releasing vault with watchtowers `W1` to `Wn`.
 
@@ -495,7 +495,7 @@ The participant hosting a watchtower MUST thus keep its vetted packages up to da
 as otherwise both the creation of releasing vaults and the watchtower's cancellations fail.
 
 Registry and wallet operators are encouraged to consider offering watchtower services to their users.
-They already run the required infrastructure and are already trusted by their users for liveness.
+They already run the required infrastructure and are trusted by their users for liveness.
 
 ## Canton Coin Implementation
 
