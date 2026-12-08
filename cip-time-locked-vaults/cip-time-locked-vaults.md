@@ -110,6 +110,7 @@ Vaults provide this protection only under these preconditions:
 3. **The watchtowers are independent of the attacker.**
    The attacker, in particular an insider, controls neither the watchtowers nor the channel through which the owner tells its watchtowers which releases to expect.
    An insider that controls a watchtower can still freeze the funds, but not take them.
+   For vaults without watchtowers, protection against insiders rests entirely on the owner detecting and cancelling the release in time.
 
 See the [Rationale](#rationale) for how this relates to vaults on other chains and for the residual risks.
 
@@ -197,7 +198,7 @@ The vault is locked again.
 The attacker can request the release again, and `W` cancels it again.
 Meanwhile `A` uses their offline namespace key to replace the stolen signing key.
 From then on, the attacker can no longer act as `A`.
-`A` then reviews the contracts created with their authority during the compromise, and archives any that the attacker could use, before releasing funds again.
+`A` then cancels any remaining releases requested during the compromise, reviews the contracts created with their authority during the compromise, and archives any that the attacker could use, before releasing funds again.
 
 #### Changing Vault Parameters
 
@@ -614,7 +615,7 @@ They do so at the registry level, so that they work for externally signed partie
 * **Releasing to a third party:** a release request could name a receiver other than the owner, saving the follow-up transfer.
   However, a malicious release that is not cancelled in time would then be a loss, not a return of the funds to the owner,
   and the protection would rest on detection within the release delay alone instead of also on key rotation.
-  Owner-only releases keep the guarantee that the thief of a signing key cannot take vaulted funds.
+  Owner-only releases keep the guarantee that an attacker who can sign as the owner cannot take vaulted funds.
 * **Fixed maximum release delay without registry configuration:** different assets and jurisdictions have different needs.
   A per-registry, per-instrument maximum lets each registry decide, and lets SVs decide for CC.
 * **Applying a lowered maximum release delay to existing vaults:** this would let a single governance decision cut the protection of all existing vaults without notice.
