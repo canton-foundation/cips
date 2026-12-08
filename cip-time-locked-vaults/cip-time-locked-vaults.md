@@ -27,7 +27,7 @@ Time-locked vaults protect asset owners against attackers who can sign transacti
 whether they stole a signing key, gained access to the system that signs for the owner, or are insiders.
 Such an attacker cannot move vaulted funds.
 They can only request a release to the owner, which takes a delay during which the owner and the **watchtowers** they choose to monitor their vaults can cancel the release.
-Thereby leaving time for the owner to cut off the attacker, e.g., by rotating their signing keys.
+This leaves the owner time to cut off the attacker, e.g., by rotating their signing keys.
 
 Time-locked vaults work as follows:
 the owner locks funds in a vault and chooses a **release delay** when creating it,
@@ -54,8 +54,8 @@ During that delay, the owner and the watchtowers they choose can detect a releas
 Against insiders, vaults also separate duties: signing as the owner only suffices to request a release, and watchtowers operated by other people can stop it.
 This lets institutions and individuals hold large balances with a security model similar to that of cold storage, while keeping the funds on-ledger and visible in their wallet.
 
-The feature is specified as an extension of the token standard, as
-Owners want the same protection for all their assets and wallets and watchtowers want to integrate with it once.
+The feature is specified as an extension of the token standard,
+as owners want the same protection for all their assets, and wallets and watchtowers want to integrate with it once.
 Canton Coin is the first registry to implement it.
 
 # Specification
@@ -76,32 +76,8 @@ The [Canton Coin implementation](#canton-coin-implementation) specifies the para
 * **Releasing vault**: a vault for which a release was requested. Its funds become available to the owner at its **release time**, unless the release is cancelled first.
 * **Watchtower**: a party chosen by the owner when creating the vault that monitors release requests and can cancel releases on the owner's behalf.
 * **Namespace key**: the key that authorizes the topology transactions that set a party's signing keys and hosting.
+* **Maximum release delay** and **minimum vault amount**: per-instrument bounds set by the registry, see [Registry Bounds](#registry-bounds).
 * **Cutting off the attacker**: ending an attacker's ability to sign as the owner, e.g., by rotating the owner's signing keys or revoking the attacker's access.
-
-### Registry Bounds
-
-^^^ move this technical detail back to a place where the lifecycle is known
-
-Every registry that supports vaults sets, per instrument:
-
-* **Maximum release delay**: an upper bound on the release delay of newly created vaults.
-  It bounds the time from a release request to the funds becoming available, unless the release is cancelled by the owner or one of the watchtowers they chose.
-  It protects owners from locking funds for longer than the registry considers reasonable for its instrument, e.g., by a typo in the release delay.
-* **Minimum vault amount**: a lower bound on the amount of locked vaults.
-  Locked vaults can live forever and consume storage on the registry's nodes for all that time.
-  The minimum avoids "dust" vaults whose management overhead exceeds their value.
-
-The minimum vault amount is enforced when creating a vault and on the remaining locked vault of a partial release.
-Actions that consume at least one vault and result in a single vault are allowed to produce vaults below the minimum.
-For example, it is always possible to release the whole amount or to cancel a release,
-even if the registry raised its minimum vault amount after the vault was created.
-
-Registries MAY change their bounds at any time.
-Changes only apply to subsequent actions:
-the release delay of existing vaults stays as chosen when they were created.
-Thus, after the registry lowers its maximum release delay, owners can still release funds from existing vaults within the maximum that applied when the vault was created.
-
-Registries enforce their bounds on-ledger, and publish their current values per instrument via the [token metadata API](#discovery).
 
 ### Vault Lifecycle
 
@@ -123,7 +99,8 @@ They are not observers of locked vaults, which keeps the owner's vaulted balance
 
 Watchtowers can cancel releases, but they cannot request releases or send the funds anywhere, as releases always pay out to the owner.
 Watchtowers are thus never trusted with the **safety** of the funds, but they are trusted with the **liveness** of releases:
-a malicious watchtower can cancel every release and thereby freeze the funds.
+a malicious watchtower can cancel every release and thereby freeze the funds,
+and a watchtower whose participant does not keep up with the registry's package versions blocks the creation of releasing vaults.
 Using watchtowers is optional, and owners SHOULD only choose watchtowers they trust.
 
 ##### Example: Creating a Vault with a Watchtower
@@ -202,6 +179,29 @@ Registries SHOULD merge vaults with the same key automatically to improve UX and
 
 Merging is best effort, as concurrent actions can result in separate vaults with the same key.
 Registries MAY bound the number of vaults merged in a single transaction.
+
+### Registry Bounds
+
+Every registry that supports vaults sets, per instrument:
+
+* **Maximum release delay**: an upper bound on the release delay of newly created vaults.
+  It bounds the time from a release request to the funds becoming available, unless the release is cancelled by the owner or one of the watchtowers they chose.
+  It protects owners from locking funds for longer than the registry considers reasonable for its instrument, e.g., by a typo in the release delay.
+* **Minimum vault amount**: a lower bound on the amount of locked vaults.
+  Locked vaults can live forever and consume storage on the registry's nodes for all that time.
+  The minimum avoids "dust" vaults whose management overhead exceeds their value.
+
+The minimum vault amount is enforced when creating a vault and on the remaining locked vault of a partial release.
+Actions that consume at least one vault and result in a single vault are allowed to produce vaults below the minimum.
+For example, it is always possible to release the whole amount or to cancel a release,
+even if the registry raised its minimum vault amount after the vault was created.
+
+Registries MAY change their bounds at any time.
+Changes only apply to subsequent actions:
+the release delay of existing vaults stays as chosen when they were created.
+Thus, after the registry lowers its maximum release delay, owners can still release funds from existing vaults within the maximum that applied when the vault was created.
+
+Registries enforce their bounds on-ledger, and publish their current values per instrument via the [token metadata API](#discovery).
 
 ### Threat Model
 
@@ -440,7 +440,7 @@ cip-XXXX/memo:request=request-release&release-amount=<amount>&release-time=<time
 | `vault-status`, `vault-release-delay-hours`, `vault-watchtowers` | Copied from the memo of the locked vault.                 |
 
 The registry draws the released amount from the owner's locked vaults with these parameters, merging them as needed,
-as several such vaults can exist, e.g., after a release cancelled by a watchtower.
+as several such vaults can exist when merging did not succeed.
 
 The easiest way to build the memo is to copy the memo of the locked vault,
 and to insert `request=request-release&release-amount=<amount>&release-time=<time>&` directly after the prefix.
@@ -486,8 +486,9 @@ Watchtowers SHOULD alert the owner about every release request.
 They MAY additionally cancel releases automatically according to a policy agreed with the owner,
 e.g., cancel all releases that the owner did not announce to them beforehand.
 
-Watchtowers act through the reject choice of the registry's vault contracts.
-The participant hosting a watchtower MUST thus keep its vetted packages up to date with the registry's, as otherwise creation of release vaults and watchtower's cancellations fail.
+Watchtowers are observers of releasing vaults, and act through the reject choice of the registry's vault contracts.
+The participant hosting a watchtower MUST thus keep its vetted packages up to date with the registry's,
+as otherwise both the creation of releasing vaults and the watchtower's cancellations fail.
 
 Registry and wallet operators are encouraged to consider offering watchtower services to their users.
 They already run the required infrastructure and are already trusted by their users for liveness.
