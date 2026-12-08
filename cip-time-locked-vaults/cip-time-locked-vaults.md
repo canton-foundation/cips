@@ -98,7 +98,7 @@ Watchtowers are observers of releasing vaults, so that they see every [release r
 They are not observers of locked vaults, which keeps the owner's vaulted balances private from its watchtowers.
 
 Watchtowers can cancel releases, but they cannot request releases or send the funds anywhere, as releases always pay out to the owner.
-Watchtowers are thus never trusted with the **safety** of the funds, but they are trusted with the **liveness** of releases:
+Watchtowers are thus never trusted with the *safety* of the funds, but they are trusted with the *liveness* of releases:
 a malicious watchtower can cancel every release and thereby freeze the funds,
 and a watchtower whose participant does not keep up with the registry's package versions blocks the creation of releasing vaults.
 Using watchtowers is optional, and owners SHOULD only choose watchtowers they trust.
@@ -226,7 +226,7 @@ Vaults protect against three classes of attacks, which differ in how the attacke
    The owner closes this access, e.g., by revoking the credentials or replacing the compromised component.
    As the keys did not leak, no topology change is needed, which makes this recovery fast.
 3. **Insider attack.** A person or system within the owner's organization, or at one of its service providers, legitimately can get transactions signed as the owner, and abuses this ability.
-   Vaults separate the ability to **request** releases from the ability to let them complete:
+   Vaults separate the ability to *request* releases from the ability to let them complete:
    releases only complete if the watchtowers, operated by other people, do not cancel them.
    The owner revokes the insider's access, or rotates the keys the insider had access to.
 
@@ -359,7 +359,7 @@ cip-XXXX/memo:vault-status=releasing&vault-release-time=<release time>&vault-rel
 A releasing vault keeps the release delay and watchtowers of the vault it was released from.
 They are part of the [vault key](#merging-vaults), so that a cancelled release can be merged back into the locked vault it came from.
 
-**Example:** A locked vault of 2M CC with a release delay of 72 hours and watchtower `W` is displayed as:
+*Example:* A locked vault of 2M CC with a release delay of 72 hours and watchtower `W` is displayed as:
 
 * sender: `A`
 * receiver: `A`
@@ -417,7 +417,7 @@ cip-XXXX/memo:request=create-vault&vault-release-delay-hours=<release delay>&vau
 | `vault-release-delay-hours` | The release delay in hours. It must be positive and at most the maximum release delay.     |
 | `vault-watchtowers`         | Optional. The watchtowers of the vault. Registries sort the list and remove duplicates.   |
 
-**Example:** `A` creates a 2M CC vault with a release delay of 72 hours and watchtower `W` using this transfer:
+*Example:* `A` creates a 2M CC vault with a release delay of 72 hours and watchtower `W` using this transfer:
 
 * sender: `A`
 * receiver: `A`
@@ -445,7 +445,7 @@ as several such vaults can exist when merging did not succeed.
 The easiest way to build the memo is to copy the memo of the locked vault,
 and to insert `request=request-release&release-amount=<amount>&release-time=<time>&` directly after the prefix.
 
-**Example:** `A` requests the release of 500k CC from the vault above, with release time `2030-01-04T00:00:00Z`:
+*Example:* `A` requests the release of 500k CC from the vault above, with release time `2030-01-04T00:00:00Z`:
 
 * sender: `A`
 * receiver: `A`
