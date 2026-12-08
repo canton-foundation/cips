@@ -10,6 +10,14 @@ License: CC0-1.0
 Requires: CIP-0056
 </pre>
 
+TODO:
+- double-check my polishing edits, check where there are other pieces of text that need addressing
+- address inline review comments
+- change to my instructions: use bold for definitions, and italic for emphasis
+- make an attempt to use `executeBefore` for the release-time, it seems not too far fetched, so try using it and justifying it
+- use decimal `.0` amounts in the examples too
+
+
 # Abstract
 
 This CIP specifies an extension for token standard registries to support **time-locked vaults** and requires Canton Coin (CC) to implement it.
@@ -18,8 +26,8 @@ Other token standard registries are encouraged to implement this extension to pr
 Time-locked vaults protect asset owners against attackers who can sign transactions as the owner,
 whether they stole a signing key, gained access to the system that signs for the owner, or are insiders.
 Such an attacker cannot move vaulted funds.
-They can only request a release to the owner, which takes a delay during which the owner and the **watchtowers** they choose to monitor their vaults can cancel the release
-and cut off the attacker, e.g., by rotating the owner's signing keys.
+They can only request a release to the owner, which takes a delay during which the owner and the **watchtowers** they choose to monitor their vaults can cancel the release.
+Thereby leaving time for the owner to cut off the attacker, e.g., by rotating their signing keys.
 
 Time-locked vaults work as follows:
 the owner locks funds in a vault and chooses a **release delay** when creating it,
@@ -46,8 +54,8 @@ During that delay, the owner and the watchtowers they choose can detect a releas
 Against insiders, vaults also separate duties: signing as the owner only suffices to request a release, and watchtowers operated by other people can stop it.
 This lets institutions and individuals hold large balances with a security model similar to that of cold storage, while keeping the funds on-ledger and visible in their wallet.
 
-The feature belongs in the token standard, not in a single registry.
-Owners want the same protection for all their assets, and wallets and watchtowers want to integrate with it once.
+The feature is specified as an extension of the token standard, as
+Owners want the same protection for all their assets and wallets and watchtowers want to integrate with it once.
 Canton Coin is the first registry to implement it.
 
 # Specification
@@ -71,6 +79,8 @@ The [Canton Coin implementation](#canton-coin-implementation) specifies the para
 * **Cutting off the attacker**: ending an attacker's ability to sign as the owner, e.g., by rotating the owner's signing keys or revoking the attacker's access.
 
 ### Registry Bounds
+
+^^^ move this technical detail back to a place where the lifecycle is known
 
 Every registry that supports vaults sets, per instrument:
 
@@ -108,13 +118,13 @@ The funds are taken from the owner's holdings, which the owner provides as input
 
 #### Watchtowers
 
-Watchtowers are observers of releasing vaults, so that they see every release request.
+Watchtowers are observers of releasing vaults, so that they see every [release request](#requesting-a-release).
 They are not observers of locked vaults, which keeps the owner's vaulted balances private from its watchtowers.
 
 Watchtowers can cancel releases, but they cannot request releases or send the funds anywhere, as releases always pay out to the owner.
 Watchtowers are thus never trusted with the **safety** of the funds, but they are trusted with the **liveness** of releases:
 a malicious watchtower can cancel every release and thereby freeze the funds.
-Using watchtowers is optional, and owners SHOULD only choose watchtowers they trust to stay live.
+Using watchtowers is optional, and owners SHOULD only choose watchtowers they trust.
 
 ##### Example: Creating a Vault with a Watchtower
 
@@ -186,14 +196,9 @@ This is intentional: any change to vault parameters that could weaken the protec
 
 #### Merging Vaults
 
-The protection of a vault does not depend on its amount, apart from the minimum vault amount.
-Merging vaults is thus a technical detail that keeps the number of vault contracts, and of vaults that wallets display, small.
-
 Vaults are identified by their **vault key**.
 The key consists of the registry admin, the owner, the instrument, the release delay, the sorted and deduplicated list of watchtowers, and the vault state (locked, or releasing with its release time).
-When an action results in a locked vault with the same key as an existing locked vault, the registry SHOULD merge the two.
-Registries can only merge vaults that are visible to the submitter of the action.
-In particular, a release cancelled by a watchtower results in a separate locked vault, which the registry merges in a later action of the owner.
+Registries SHOULD merge vaults with the same key automatically to improve UX and lower storage needs.
 
 Merging is best effort, as concurrent actions can result in separate vaults with the same key.
 Registries MAY bound the number of vaults merged in a single transaction.
@@ -482,10 +487,10 @@ They MAY additionally cancel releases automatically according to a policy agreed
 e.g., cancel all releases that the owner did not announce to them beforehand.
 
 Watchtowers act through the reject choice of the registry's vault contracts.
-The participant hosting a watchtower MUST thus keep its vetted packages up to date with the registry's, as otherwise the watchtower's cancellations fail.
+The participant hosting a watchtower MUST thus keep its vetted packages up to date with the registry's, as otherwise creation of release vaults and watchtower's cancellations fail.
 
 Registry and wallet operators are encouraged to consider offering watchtower services to their users.
-They already run the required infrastructure, and they are well placed to learn from their users which releases to expect.
+They already run the required infrastructure and are already trusted by their users for liveness.
 
 ## Canton Coin Implementation
 
@@ -602,11 +607,7 @@ They do so at the registry level, so that they work for all parties and any wall
 * **Custom controllers given as sets of sets of parties:** this would allow, e.g., requiring a co-signer for every release, or a quorum of watchtowers to cancel.
   It requires proposals that collect the votes of several controllers, with their own expiry and display rules.
   Owner-controlled releases with a list of individual watchtowers cover the core use case at a fraction of the complexity.
-  Custom controllers can be added later as optional vault parameters.
-* **Linear vesting over the release delay:** this would allow an attacker to take part of the funds before the owner reacts, and it requires a pull-based withdrawal step.
-  Releasing all funds at the end of the delay is simpler and better aligned with the purpose of vaults.
-* **Applying a lowered maximum release delay to existing vaults:** this would let a single governance decision cut the protection of all existing vaults without notice.
-  Keeping the release delay chosen at creation is simpler to implement, and a lowered maximum still applies to all vaults once existing vaults have been released and recreated.
+  Custom controllers can be added in a future CIP as optional vault parameters.
 
 ### Vault Semantics
 
@@ -630,7 +631,7 @@ They do so at the registry level, so that they work for all parties and any wall
   We follow that experience.
 * **Transfers to a special lock manager party:** the governance locks of CIP-0127 represent locks as transfers to an unhosted special party.
   Self-transfers avoid introducing such a party, and they let owners cancel releases with the reject choice of both `TransferInstructionV1` and `TransferInstructionV2`, as they are the receiver.
-* **A separate request to cancel a release:** rejecting the transfer instruction that represents the releasing vault reuses an action that wallets already support.
+* **A separate transfer request to cancel a release:** rejecting the transfer instruction that represents the releasing vault reuses an action that wallets already support.
 * **A dedicated action to cancel all releases of a vault:** this would protect watchtowers against an attacker that splits a vault into many partial releases.
   However it is difficult to implement under Daml's UTXO semantics, and it is no better than rejecting all the releasing vaults in a single transaction.
 * **Documenting registry bounds off-ledger only:** wallets need the bounds to validate requests and to decide whether to offer vaults at all.
