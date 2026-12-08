@@ -10,20 +10,6 @@ License: CC0-1.0
 Requires: CIP-0056
 </pre>
 
-TODO:
-- specify how wallets can discover whether a registry supports vaults
-  - and how they communicate the vault params; one option: extend the metadata API to communicate optional time lock vault params, and have these params also signal that the vaults are supported
-  - make it clear that the limits are per instrument
-- call out max delay in abstract
-- review precondition in threat model: not sure whether parties onboarded in this way are the problem, or whether it is parties that have not added a separate signing key; also not clear why they gain no protection, as using a watchtower allows at least cancellation. That said: definite recovery requires means outside the vault infrastructure specified in this CIP.
-- add a separate lower bound for the release amount, as it's traffic cost guards largely guards against abuse
-- add short sentence to bounds, so they are motivated
-- improve duration specification to make them human-readable and editable. hours for release delay seems like the better option
-- consider why release-delay is required for releasing vaults
-- compare the text here to the governance locks docs in the cf-docs (most recent main) and adapt the description of the interface to the improved version in the docs where helpful; consider doing an intermediate step of listing the differences and deciding which to solve
-- call out that watchtower vetting state must be up to date; and registry and wallet operators are in a good position to offer operating a watchtower service
-- investigat the option of allowing a release to a third-party, i.e., a release transfer
-
 # Abstract
 
 This CIP specifies an extension for token standard registries to support **time-locked vaults** and requires Canton Coin (CC) to implement it.
@@ -492,9 +478,13 @@ We optimized the design for the following priorities:
 
 ## Relation to Bitcoin Vaults
 
-REVIEW: do a bit more background research on how wallets in bitcoin and ethereum support vaults, and what the right BIPs and EIPs are to refer to here. The one below for example seems to be deprecated.
+Vaults are a well-studied design in Bitcoin.
+They were introduced by [Möser, Eyal, and Sirer (2016)](https://maltemoeser.de/paper/covenants.pdf) as an application of covenants.
+[Revault](https://arxiv.org/abs/2005.11776) implements them on today's Bitcoin using presigned transactions, with watchtowers that broadcast a cancel transaction during the delay.
+Native support was proposed in [BIP-345 `OP_VAULT`](https://github.com/bitcoin/bips/blob/master/bip-0345.mediawiki), which was withdrawn in 2025 in favor of the more general covenant opcode
+[BIP-443 `OP_CHECKCONTRACTVERIFY`](https://github.com/bitcoin/bips/blob/master/bip-0443.mediawiki), which is still a draft.
+Deployed Bitcoin wallets such as [Liana](https://github.com/wizardsardine/liana) instead offer timelocked recovery paths, which protect against key loss rather than key theft.
 
-Vaults are a well-studied design in Bitcoin, e.g. [BIP-345 `OP_VAULT`](https://github.com/bitcoin/bips/blob/master/bip-0345.mediawiki).
 A Bitcoin vault works as follows:
 
 1. Spending from the vault first requires a *trigger* transaction, authorized by a hot *trigger key*.
@@ -568,6 +558,15 @@ The mapping above has these limits:
 5. **Governance of the registry.** The registry admin enforces the locks.
    Owners trust the registry, as they do for all their holdings of its instruments.
 
+## Related Designs on Ethereum
+
+No Ethereum standard specifies delayed withdrawals with cancellation; ERC-4626 "Tokenized Vaults" are unrelated yield-bearing vaults.
+The closest designs are smart-account modules:
+the [Zodiac Delay Modifier](https://github.com/gnosisguild/zodiac-modifier-delay) for Safe queues transactions for a cooldown period during which the account can veto them,
+and social recovery wallets such as [Argent](https://www.argent.xyz/) and the draft [ERC-7093](https://eips.ethereum.org/EIPS/eip-7093) let guardians rotate the owner key after a delay that the owner can cancel.
+Time-locked vaults combine both ideas: a delay on spending, and key rotation to recover the owner account.
+They do so at the registry level, so that they work for externally signed parties and any wallet that supports two-step transfers, without a smart-account layer.
+
 ## Alternatives Considered
 
 * **Dedicated Daml interfaces and off-ledger API for vaults:** a vault-specific API would give wallets and apps typed access to vaults.
@@ -589,6 +588,10 @@ The mapping above has these limits:
   Releasing and creating a new vault achieves the same effect with the existing mechanisms.
 * **Transferring vaults between owners:** transferring vaulted funds is a release followed by a transfer.
   A direct transfer would need its own protection against stolen keys.
+* **Releasing to a third party:** a release request could name a receiver other than the owner, saving the follow-up transfer.
+  However, a malicious release that is not cancelled in time would then be a loss, not a return of the funds to the owner,
+  and the protection would rest on detection within the release delay alone instead of also on key rotation.
+  Owner-only releases keep the guarantee that the thief of a signing key cannot take vaulted funds.
 * **Fixed maximum release delay without registry configuration:** different assets and jurisdictions have different needs.
   A per-registry, per-instrument maximum lets each registry decide, and lets SVs decide for CC.
 * **Applying a lowered maximum release delay to existing vaults:** this would let a single governance decision cut the protection of all existing vaults without notice.
