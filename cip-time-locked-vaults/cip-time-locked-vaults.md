@@ -116,7 +116,7 @@ If `W` sees a release request it was not told to expect, then it alerts `A` and,
 #### Requesting a Release
 
 The owner can request the release of the whole vault or of a part of it, and specifies the release time.
-The release time MUST be at least the release delay in the future,
+When the registry processes the request, the release time MUST be more than the release delay in the future,
 and at most the release delay plus 24 hours in the future.
 The lower bound enforces the delay.
 The upper bound protects against fat-finger mistakes that put the release time too far into the future.
@@ -135,7 +135,10 @@ Registries MAY archive releasing vaults after their release time to reclaim stor
 #### Cancelling a Release
 
 Before the release time, the owner or any of the vault's watchtowers can cancel a releasing vault.
-The registry then relocks its funds without expiry as a locked vault with the same parameters.
+The registry then relocks its funds without expiry as a new locked vault with the same parameters.
+The registry does not merge this vault with the owner's other locked vaults at this point, as the cancellation can be submitted by a watchtower;
+the owner's next request merges them, see [Merging Vaults](#merging-vaults).
+After the release time, cancelling fails, as the funds are then available to the owner.
 Cancelling always cancels the whole releasing vault, and is exempt from the minimum vault amount.
 If an attacker splits a vault into many partial releases, the watchtower can cancel all of them in a single transaction.
 
@@ -170,7 +173,15 @@ This is intentional: any change to vault parameters that could weaken the protec
 
 Vaults are identified by their **vault key**.
 The key consists of the registry admin, the owner, the instrument, the release delay, the sorted and deduplicated list of watchtowers, and the vault state (locked, or releasing with its release time).
-Registries SHOULD merge vaults with the same key automatically to improve UX and lower storage needs.
+The list of watchtowers is sorted by party id, comparing the ids as strings of Unicode code points.
+Registries SHOULD merge locked vaults with the same key automatically when processing the owner's requests, to improve UX and lower storage needs:
+a creation request merges the new funds into the existing locked vaults with its key,
+and a release request draws the released amount from all locked vaults with its key.
+
+Registries MUST NOT merge vaults when cancelling a release.
+Merging there would show the owner's other locked vaults to the watchtower that cancels,
+whereas watchtowers only see releasing vaults, see [Watchtowers](#watchtowers).
+Registries MAY keep separate releasing vaults with the same key, so that each release request remains a separate pending transfer.
 
 Merging is best effort, as concurrent actions can result in separate vaults with the same key.
 Registries MAY bound the number of vaults merged in a single transaction.
@@ -293,6 +304,8 @@ The field is backwards compatible: existing clients ignore it.
 Vaults and vault requests are represented as **self-transfers** of the owner, i.e., transfers whose sender and receiver are both the owner.
 They are identified by their memo, i.e., the value of the `splice.lfdecentralizedtrust.org/reason` metadata key, which starts with `cip-XXXX/memo:`.
 Registries that implement time-locked vaults MUST treat every self-transfer with such a memo as a vault request, and MUST reject all other transfers with such a memo.
+Registries MUST match the prefix ignoring the case of letters, and MUST reject vault requests whose prefix is not exactly `cip-XXXX/memo:`,
+so that a mistyped vault request fails instead of being executed as an ordinary self-transfer.
 
 The memo encodes the vault parameters and requests, as the memo is what wallets let users enter and display.
 Every memo follows the same rules:
@@ -308,10 +321,14 @@ Values use these formats:
 |---------------|------------------------------------------------------------------------|--------------------------|
 | Amount        | A decimal number with at least one digit after the decimal point, without commas, spaces, or units | `500000.0`        |
 | Release delay | A decimal number of hours with at least one digit after the decimal point                          | `72.0`, `0.5`     |
-| Time          | ISO 8601 in UTC, ending in `Z`                                                                      | `2030-01-04T00:00:00Z` |
-| Watchtowers   | A JSON list of full party ids; registries sort it and remove duplicates in vault memos               | `["W1::1220…","W2::1220…"]` |
+| Time          | ISO 8601 in UTC, `YYYY-MM-DDTHH:MM:SS`, optionally followed by 1 to 6 digits of fractional seconds, ending in `Z` | `2030-01-04T00:00:00Z` |
+| Watchtowers   | A JSON list of full party ids, without spaces; registries sort it and remove duplicates in vault memos | `["W1::1220…","W2::1220…"]` |
 
 Decimal numbers always have at least one digit after the decimal point, so that they are not mistaken for integers.
+Registries MAY reject decimal numbers with more digits after the decimal point than they support; CC supports 10 digits.
+Release delays MUST be a whole number of microseconds, the resolution of time on Daml ledgers.
+Since not every number of microseconds can be written as a decimal number of hours,
+release delays are in effect multiples of 9 microseconds, i.e., of `0.0000000025` hours; e.g., a release delay of one second cannot be expressed.
 Registries display release delays and times in the shortest form that represents them exactly and follows these formats,
 so that values copied from a displayed vault into a request identify that vault.
 The key `vault-watchtowers` is omitted for vaults without watchtowers.
@@ -320,6 +337,7 @@ The key `vault-watchtowers` is omitted for vaults without watchtowers.
 
 Registries that hold the funds of a vault in locked holdings of the owner, as described in [Completing a Release](#completing-a-release), lock them with `holders = [admin]`.
 The lock has no expiry for locked vaults, and `expiresAt = releaseTime` for releasing vaults.
+Registries whose locks require an expiry, such as CC, use the maximum Daml time `9999-12-31T23:59:59.999999Z` for locked vaults.
 The lock context is `cip-XXXX vault`.
 
 ### Vault Contracts
@@ -348,7 +366,7 @@ cip-XXXX/memo:vault-status=releasing&vault-release-time=<release time>&vault-rel
 ```
 
 A releasing vault keeps the release delay and watchtowers of the vault it was released from.
-They are part of the [vault key](#merging-vaults), so that a cancelled release can be merged back into the locked vault it came from.
+They are part of the [vault key](#merging-vaults), so that the funds of a cancelled release return to a locked vault with the key of the vault they came from.
 
 *Example:* A locked vault of 2M CC with a release delay of 72 hours and watchtower `W` is displayed as:
 
@@ -365,8 +383,8 @@ The choices of the `TransferInstruction` interfaces have this effect on vaults:
 |------------------------------------------------------|--------------|-------------------------------------------------------|
 | Accept (V1 and V2)                                   | fails        | fails                                                 |
 | Withdraw (V1 and V2)                                 | fails        | fails                                                 |
-| Reject (V1), by the owner                            | fails        | [cancels the release](#release-cancellation)          |
-| Reject (V2), by the owner or one of the watchtowers  | fails        | [cancels the release](#release-cancellation)          |
+| Reject (V1), by the owner                            | fails        | [cancels the release](#release-cancellation) before its release time, fails afterwards |
+| Reject (V2), by the owner or one of the watchtowers  | fails        | [cancels the release](#release-cancellation) before its release time, fails afterwards |
 
 The interface views report:
 
@@ -427,7 +445,7 @@ cip-XXXX/memo:request=request-release&release-amount=<amount>&release-time=<time
 |------------------|-----------------------------------------------------------------------------------------------------------|
 | `request`        | `request-release`                                                                                         |
 | `release-amount` | The amount to release. To release the whole vault, use the full vault amount.                             |
-| `release-time`   | The release time. It must be at least the release delay in the future when the registry processes the request, and at most the release delay plus 24 hours in the future. |
+| `release-time`   | The release time. It must be more than the release delay in the future when the registry processes the request, and at most the release delay plus 24 hours in the future. |
 | `vault-status`, `vault-release-delay-hours`, `vault-watchtowers` | Copied from the memo of the locked vault.                 |
 
 The registry draws the released amount from the owner's locked vaults with these parameters, merging them as needed.
@@ -442,7 +460,7 @@ and to insert `request=request-release&release-amount=<amount>&release-time=<tim
 * amount: 0.0 CC
 * memo: `cip-XXXX/memo:request=request-release&release-amount=500000.0&release-time=2030-01-04T00:00:00Z&vault-status=locked&vault-release-delay-hours=72.0&vault-watchtowers=["W"]`
 
-The registry must process the request between `2029-12-31T00:00:00Z` and `2030-01-01T00:00:00Z`.
+The registry must process the request at or after `2029-12-31T00:00:00Z` and before `2030-01-01T00:00:00Z`.
 The result is a releasing vault that is displayed as:
 
 * sender: `A`
@@ -490,12 +508,14 @@ Vaults become available as soon as the SVs upgrade to the Splice version impleme
 
 ### New Network Configuration Parameters
 
-The `AmuletConfig` gets a vault configuration with these parameters, which can be changed by SV voting:
+The `AmuletConfig` gets a new optional field `vaultConfig` with these parameters, which can be changed by SV voting:
 
-* `vaultMaximumReleaseDelay`: default 30 days (720 hours).
-* `vaultMinimumAmount`: default 10,000 CC.
+* `maximumReleaseDelay`: the maximum release delay, default 30 days (720 hours).
+* `minimumAmount`: the minimum vault amount, default 10,000 CC.
 
-As Daml upgrades require new fields to be optional, the configuration is an optional field of `AmuletConfig`, and the defaults apply while it is not set.
+As Daml upgrades require new fields to be optional, the field and both parameters are optional, and the defaults apply while they are not set.
+Like the other parameters of transfers, the transfer factory reads them from the `ExternalPartyConfigState`,
+so changes take effect once the DSO party publishes the next `ExternalPartyConfigState`.
 The Scan app serves the current values in the `timeLockedVaults` field of CC's instrument metadata.
 
 ### Implementation Approach
@@ -504,11 +524,12 @@ The implementation reuses the building blocks of the [`GovernanceLock` implement
 
 * Vaults are a new template that is signed by the DSO party and the owner, and that holds a `LockedAmulet` locked for the DSO party.
   Releasing vaults have the watchtowers as observers; locked vaults do not.
-  Like governance locks, it identifies vaults by a key consisting of all vault parameters, which it uses to fetch and merge vaults with the same key, at most 20 per transaction.
+  Like governance locks, it identifies vaults by a key consisting of all vault parameters, which it uses to fetch and merge locked vaults with the same key on the owner's requests, at most 20 per transaction.
+  Cancellations create a new locked vault, and release requests a new releasing vault, without merging them into existing vaults with the same key.
 * Releasing splits the `LockedAmulet` into a locked part and a part whose lock expires at the release time, analogous to how unlocking a governance lock creates a vesting lock.
 * The Amulet `TransferFactory` handles self-transfers with a vault memo as vault requests.
   It already rejects ordinary transfers whose memo starts with a `cip-<number>/memo:` prefix, so vault requests cannot be confused with ordinary self-transfers.
-* SV automation archives releasing vaults after their release time, analogous to the archival of fully vested governance locks.
+* SVs archive releasing vaults after their release time using a new `DsoRules_Vault_DsoExpire` choice, called by SV automation, analogous to the archival of fully vested governance locks.
 
 Explorers that read the `/v2/updates` stream and the active contract set of the Scan API do not get interface views.
 They read vaults from the new vault template directly.
