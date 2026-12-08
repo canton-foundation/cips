@@ -135,7 +135,7 @@ most importantly the current weight of each SV Node must equal the total weight 
 The migration will affect some technical on-ledger contracts, see [Backwards Compatibility section](#backwards-compatibility) for details.
 
 Each organization that becomes an SV Rights Owner needs to choose the party that will manage its SV Rights Owner on-ledger.
-A proposed mapping based on the `approved-sv-id-values.yaml` to SV Rights Owner model will be prepared and sent for review.
+A proposed mapping for the current SV Rights Owners based on the `approved-sv-id-values.yaml` to SV Rights Owner model will be prepared and sent for review.
 As of this CIP, this party is responsible only for managing beneficiaries and for moving the SV Rights Owner to a new party.
 
 Other than a software update, the migration does not require action to preserve existing reward-minting operations.
