@@ -143,8 +143,10 @@ The owner specifies:
 The amount MUST be at least the registry's [minimum vault amount](#registry-bounds).
 The funds are taken from the owner's holdings, which the owner provides as inputs.
 
-Watchtowers are observers of the vault, so that they can monitor it.
-They can cancel releases, but they cannot request releases or send the funds anywhere.
+Watchtowers are observers of the releasing vaults, so that they see every release request.
+They are not observers of locked vaults, as they do not need to see them,
+which keeps the owner's vaulted balances private from its watchtowers.
+Watchtowers can cancel releases, but they cannot request releases or send the funds anywhere.
 Releases always pay out to the owner.
 Watchtowers are thus never trusted with the *safety* of the funds, but they are trusted with the *liveness* of releases:
 a malicious watchtower can cancel every release and thereby freeze the funds.
@@ -187,7 +189,7 @@ Registries MAY archive releasing vaults after their release time to reclaim stor
 #### Cancelling a Release
 
 Before the release time, the owner or any of the vault's watchtowers can cancel a releasing vault.
-The registry then relocks its funds without expiry, and merges them back into a locked vault with the same [vault key](#automatic-vault-merging) (if one exists).
+The registry then relocks its funds without expiry as a locked vault with the same parameters.
 Cancelling always cancels the whole releasing vault.
 If an attacker splits a vault into many partial releases, the watchtower can cancel all of them in a single transaction.
 
@@ -228,6 +230,8 @@ Merging vaults is thus a technical detail that keeps the number of vault contrac
 Vaults are identified by their *vault key*.
 The key consists of the registry admin, the owner, the instrument, the release delay, the sorted and deduplicated list of watchtowers, and the vault state (locked, or releasing with its release time).
 When an action results in a locked vault with the same key as an existing locked vault, the registry SHOULD merge the two.
+Registries can only merge vaults that are visible to the submitter of the action.
+In particular, a release cancelled by a watchtower results in a separate locked vault, which the registry merges in a later action of the owner.
 
 Merging is best effort, as concurrent actions can result in separate vaults with the same key.
 Registries MAY bound the number of vaults merged in a single transaction.
@@ -339,7 +343,7 @@ cip-XXXX/memo:vault-status=releasing&vault-release-time=<release time>&vault-rel
 ```
 
 A releasing vault keeps the release delay and watchtowers of the vault it was released from.
-They are part of the [vault key](#automatic-vault-merging), so that a cancelled release merges back into the locked vault it came from.
+They are part of the [vault key](#automatic-vault-merging), so that a cancelled release can be merged back into the locked vault it came from.
 
 *Example:* A locked vault of 2M CC with a release delay of 72 hours and watchtower `W` is displayed as:
 
@@ -451,10 +455,13 @@ e.g., using the `BatchingUtility` template of the
 [`splice-util-token-standard-wallet`](https://github.com/canton-network/splice/tree/main/daml/splice-util-token-standard-wallet) package.
 Using it is not required.
 
-### Wallet and Watchtower Guidance
+### Wallet Guidance
 
-Wallets SHOULD show vaults separately from other pending transfers and from ordinary self-transfers, offer input forms for vault requests, and warn owners against release delays shorter than the time they need to detect a compromise and cut off the attacker.
+Wallets SHOULD show vaults separately from other pending transfers and from ordinary self-transfers, and offer input forms for vault requests.
 Wallets SHOULD validate vault requests against the registry bounds [published by the registry](#discovery) before submitting them.
+Wallets SHOULD warn owners against release delays shorter than the time they need to detect a compromise and cut off the attacker.
+
+### Watchtower Guidance
 
 Watchtowers SHOULD alert the owner about every release request.
 They MAY additionally cancel releases automatically according to a policy agreed with the owner,
@@ -462,7 +469,9 @@ e.g., cancel all releases that the owner did not announce to them beforehand.
 
 Watchtowers act through the reject choice of the registry's vault contracts.
 The participant hosting a watchtower MUST thus keep its vetted packages up to date with the registry's, as otherwise the watchtower's cancellations fail.
-Registry and wallet operators already run such infrastructure, and are thus in a good position to offer watchtower services.
+
+Registry and wallet operators are encouraged to consider offering watchtower services to their users.
+They already run the required infrastructure, and they are well placed to learn from their users which releases to expect.
 
 ## Canton Coin Implementation
 
@@ -484,6 +493,7 @@ The Scan app serves the current values in the `timeLockedVaults` field of CC's i
 The implementation reuses the building blocks of the [`GovernanceLock` implementation](https://github.com/canton-network/splice/tree/main/daml/splice-amulet/daml/Splice/GovernanceLock.daml) of CIP-0127:
 
 * Vaults are a new template that is signed by the DSO party and the owner, and that holds a `LockedAmulet` locked for the DSO party.
+  Releasing vaults have the watchtowers as observers; locked vaults do not.
   Like governance locks, it uses the contract key consisting of all vault parameters to find and merge vaults with the same key, merging at most 20 vaults per transaction.
 * Releasing splits the `LockedAmulet` into a locked part and a part whose lock expires at the release time, analogous to how unlocking a governance lock creates a vesting lock.
 * The Amulet `TransferFactory` handles self-transfers with a vault memo as vault requests.
