@@ -1,5 +1,6 @@
 <pre>
   CIP: TBD
+  Layer: Applications
   Title: Canton Network Party Profiles
   Author:
     Uladzislaŭ Kokosh (PixelPlex)
@@ -31,14 +32,17 @@ Such claims MUST leave `subject` unset, and apps MUST ignore a claim with a prop
 
 Note that the Canton Credential Registry requires the authorization of both the issuer and the holder,
 so an issuer-published profile in that registry is always one that the holder agreed to and can revoke.
-It also expires records at the end of their free period,
-so publishers keep a profile by extending it, which the holder or the issuer can do on their own and without burning CC.
+It also expires records at the end of a free period (90 days by default) unless a longer lease was paid for,
+so publishers keep a profile by renewing it before it expires, which by default burns no CC.
+The issuer and the holder renew a record jointly, so an issuer-published profile lapses if either of them stops renewing it.
+To change a profile, publishers SHOULD replace its previous records by passing them in `oldCredentials` of the update that publishes the new ones,
+as a property left out of a new record otherwise remains visible from an older one.
 
 Profile claims are informational.
 They neither establish legal identity nor prove ownership of an external account or resource.
-Apps SHOULD NOT interpret them as verified identity attributes or use them for name or recipient resolution.
-They MAY do so if they have additional information about the issuer of the credential.
-Apps use `preferred-name` for name resolution as specified below, but not as a verified identity attribute.
+Apps SHOULD NOT treat profile claims as verified identity attributes, or map user input such as a recipient name to a party by matching it against profile claims,
+unless they have additional information about the issuer of the credential.
+The only exception is `preferred-name`, which apps display only after verifying it as specified below.
 
 ### Party Profile Properties
 
@@ -49,18 +53,23 @@ Credentials covered by the Canton Network Credentials Standard are public,
 so publishers SHOULD publish only values that are meant to be public, in particular for `email`, `phone`, and `mail`.
 Registries are not required to validate claim values, so apps MAY ignore values that do not conform to this specification.
 
-For all properties, apps:
+For every claim value they render, including values of properties not defined by this CIP, apps:
 
 - MUST escape the value when rendering it;
+- SHOULD render the value isolated from the surrounding text, e.g., using Unicode bidirectional isolation, so that it cannot reorder adjacent text such as the party ID;
 - MUST check that the value conforms to its property's encoding before using it as a URI or a link, e.g., to load an avatar image,
   or to render a website, `mailto:`, `tel:`, or social profile link,
   and MUST NOT present a non-conforming value as a link.
+  Values of properties not defined by this CIP have no encoding here and MUST NOT be presented as links.
+
+For `social:*` properties, apps MUST treat a value as conforming for building a link only if it matches `[A-Za-z0-9_][A-Za-z0-9._-]*`,
+preceded by `in/` or `company/` for `social:linkedin`.
 
 #### `cip-<nr>/display-name`
 
 Human-readable name used for UI display.
 
-- Publishers SHOULD encode the value as a Unicode string of at most **64 Unicode characters**.
+- Publishers SHOULD encode the value as a Unicode string of at most **64 Unicode code points**.
 - Apps MAY gracefully truncate the rendered value.
 
 #### `cip-<nr>/preferred-name`
@@ -71,12 +80,13 @@ as defined by the [Canton Party Name Resolution Standard](https://github.com/can
 - Publishers SHOULD encode a valid FQPN.
 - Apps MUST use only the value from the self-published section,
   and MUST NOT display it unless it resolves back to the party, as specified by that standard.
+- Apps MUST ignore a value whose `<network>` is not the network they display the party on.
 
 #### `cip-<nr>/description`
 
 Short description of the party for UI display.
 
-- Publishers SHOULD encode the value as a Unicode string of at most **280 Unicode characters**.
+- Publishers SHOULD encode the value as a Unicode string of at most **280 Unicode code points**.
 - Apps MAY gracefully truncate the rendered value.
 
 #### `cip-<nr>/keywords`
@@ -90,8 +100,8 @@ Comma-separated keywords, most significant first.
 
 Short notice about the party, e.g., a status or deprecation warning.
 
-- Publishers SHOULD encode the value as a Unicode string of at most **280 Unicode characters**.
-- Apps MAY highlight the value as a notice, and MAY gracefully truncate it.
+- Publishers SHOULD encode the value as a Unicode string of at most **280 Unicode code points**.
+- Apps MAY highlight the value as a notice, but SHOULD NOT do so for a notice from an unknown issuer, and MAY gracefully truncate it.
 
 #### `cip-<nr>/avatar`
 
@@ -99,6 +109,9 @@ Avatar reference for UI rendering as a user profile image.
 
 - Publishers SHOULD encode an `https://` URL or an `ipfs://` URI conforming to RFC 3986.
 - Apps MAY ignore values that are invalid or unsupported URIs.
+- Apps SHOULD load `avatar` images only for the self-published and known-issuer sections, or through a proxy, as loading a URL reveals the viewer's IP address to whoever chose it.
+- Apps that load avatars on a server SHOULD NOT load URLs that resolve to internal addresses.
+- Apps MUST render avatars only as images, e.g., an SVG in an `<img>` element rather than inline, so that they cannot run scripts.
 
 #### `cip-<nr>/website`
 
@@ -125,13 +138,13 @@ Contact phone number.
 
 Generic location, e.g., `New York, USA`.
 
-- Publishers SHOULD encode the value as a Unicode string of at most **128 Unicode characters**.
+- Publishers SHOULD encode the value as a Unicode string of at most **128 Unicode code points**.
 
 #### `cip-<nr>/mail`
 
 Physical mailing address.
 
-- Publishers SHOULD encode the value as a Unicode string of at most **256 Unicode characters**.
+- Publishers SHOULD encode the value as a Unicode string of at most **256 Unicode code points**.
 
 #### `cip-<nr>/social:telegram`
 
@@ -176,22 +189,28 @@ Apps retrieve the profile claims of a party `p` from the following sources:
   This covers all issuers and all registries.
 - **Credential Lookup API**: for any party, apps MAY query `(property, issuer, p, p)` with `effectiveOnly = true`
   for each property defined by this CIP and each issuer whose section they show:
-  `p` itself for the self-published section, and each known issuer.
+  `p` itself for the self-published section, and each known issuer, see "Party Profile Display".
   The first returned record is that registry's selected one for that property and issuer.
 - **Network explorers**: the Credential Lookup API can only filter by holder if the issuer is specified, so it cannot efficiently find unknown issuers.
-  Apps MAY use network explorers that offer lookups by holder to find the sections of unknown issuers.
+  Apps MAY use network explorers that offer lookups by holder, see "Rich Credential Lookup" in the Canton Network Credentials Standard, to find the sections of unknown issuers.
 
 Apps MUST ignore claims of credentials whose validity period is not effective, as defined by the Canton Network Credentials Standard.
+Apps SHOULD ignore `expiresAt`, which only states when the registry may archive the record.
 
 Apps SHOULD query the Canton Credential Registry by default,
 and MAY query additional registries according to an explicit application-specific policy.
+The same policy applies to records listed via the Ledger API: apps ignore records whose `admin` is not a registry that their policy admits, as other registries may not require the holder's authorization.
+Apps SHOULD read the Canton Credential Registry using BFT reads, e.g., through the Scan proxy of their validator node, see "BFT Reads" in the Canton Network Credentials Standard.
 When using records from multiple registries, including those listed via the Ledger API, apps MUST apply a deterministic registry priority order.
 
 #### Claim Deduplication
 
 For each issuer, each property MUST have at most one selected value.
 A value from a higher-priority registry takes precedence.
-Within one registry, apps MUST apply the last-write-wins semantics for duplicates defined by the Canton Network Credentials Standard.
+Within one registry, apps MUST apply the last-write-wins semantics for duplicates defined by the Canton Network Credentials Standard, see "Handling Duplicates".
+For records listed via the Ledger API, apps apply this rule per registry, i.e., per `admin`.
+They order the records by the `created_at` of their create events, which is their ledger effective time, with contract id ascending as the tie-break.
+They do not order them by `createdAt`, which in the Canton Credential Registry is taken from a request time that can be up to 24 hours old.
 
 Claims from different issuers are not deduplicated against each other,
 so the same property can appear once in each issuer's section.
@@ -212,13 +231,15 @@ The sections MUST be ordered as follows:
 
 An issuer MUST appear in at most one section, and empty sections MUST be omitted.
 
-Within each section, apps MUST render well-known properties before unrecognized properties of the `cip-<nr>` namespace, and in the order in which this CIP defines them.
+Within each section, apps MUST render the properties defined by this CIP before other claims.
+They MAY render other claims about the party after them, ordered by property, e.g., properties of later versions of this CIP or of the issuer's own namespace,
+which they can find via the Ledger API or network explorers.
 Apps SHOULD make the issuer of each section visible, and MAY hide unknown-issuer sections by default.
 
-A **compact view**, e.g., a list row, a chip, or a send dialog, MAY show the claims of a single issuer:
-the self-published section if present, otherwise the first known-issuer section in whitelist order.
+A **compact view**, e.g., a list row, a chip, or a send dialog, MAY show profile claims.
+If it does, it MUST take all of them from a single section: the self-published section if present, otherwise the first known-issuer section in whitelist order.
 Compact views MUST NOT use the section of an unknown issuer.
-Compact views SHOULD show a `display-name` only together with the party ID or a name that resolves to the party, e.g., its verified preferred name.
+Compact views MUST NOT show a `display-name` unless they also show the party ID, not only its hint, which the party chooses freely, or a name that resolves to the party, e.g., its preferred name.
 
 ## Motivation
 
@@ -237,7 +258,7 @@ and app providers can start publishing metadata about the parties they interact 
 
 Profiles are displayed as one section per issuer rather than as a single merged profile.
 This keeps the provenance of every claim visible, so that a claim made by an unknown issuer cannot pass for one made by the party itself or by a known issuer.
-It also lets app providers start publishing metadata under the well-known properties at their own pace,
+It also lets app providers publish metadata under the properties defined by this CIP independently of each other,
 and lets apps adopt such issuers one by one via their whitelist.
 
 Which issuers to trust differs between apps.
@@ -247,8 +268,8 @@ and whether they show the sections of unknown issuers by default.
 ### Namespaced Properties
 
 All properties use the `cip-<nr>` namespace of this CIP,
-so that profile data observed on the network can easily be traced back to its specification.
-New well-known properties can be added by amendments to this CIP, or by a separate CIP where appropriate.
+so that profile data observed on the network can be traced back to its specification.
+New properties can be added by amendments to this CIP, or by a separate CIP where appropriate.
 Apps do not need to recognize new properties, so such additions do not break them.
 
 ### Relation to ENS
@@ -265,7 +286,7 @@ The differences are:
 - Social handles are grouped as `social:*` rather than as reverse-DNS service keys such as `com.github`,
   and X is `social:x` rather than `com.twitter`.
 - `social:linkedin` contains `in/<name>` or `company/<name>` rather than only a name, so that users and companies can be told apart.
-- Avatars do not support `data:` URIs, see [No Inline Avatar Images](#no-inline-avatar-images).
+- Avatars do not support `data:` or `eip155:` URIs, see [No Inline Avatar Images](#no-inline-avatar-images).
 
 The covered ENSIP-5 global keys, under this CIP's names, are
 `display-name` (`display`), `avatar`, `description`, `keywords`, `notice`, `email`, `phone`, `location`, `mail`, and `website` (`url`).
@@ -285,6 +306,7 @@ their format, their resolution to party IDs and back, and how apps render them.
 The `preferred-name` property, which CPRP uses to choose the name to display for a party, is defined in this CIP,
 as it is another kind of self-published party metadata.
 Unlike the other properties, a preferred name is verified before use: apps display it only if it resolves back to the party.
+The display name in CPRP is the canonical form of a resolved name, not the `display-name` property of this CIP.
 
 ### One Value per Property and Issuer
 
@@ -293,16 +315,16 @@ following the last-write-wins semantics of the Canton Network Credentials Standa
 An app therefore never has to choose between, e.g., two display names from the same issuer.
 
 Multiple values for the same property are still visible if they come from different issuers, as each issuer has its own section.
-A second value from the same issuer, e.g., a second email address, can be supported later by an additional well-known property,
+A second value from the same issuer, e.g., a second email address, can be supported later by an additional property defined by this CIP,
 rather than by making every property multi-valued.
 
 ### No Inline Avatar Images
 
-ENS avatars also accept `data:` URIs with inline images.
+ENS avatars, as specified by [ENSIP-12](https://docs.ens.domains/ensip/12), also accept `data:` URIs with inline images and `eip155:` references to NFTs.
 This CIP does not.
-Claim values are stored on-ledger, and the Canton Credential Registry limits them to at most 2047 characters,
+Claim values are stored on-ledger, and the Canton Credential Registry limits them to at most 4096 characters,
 which is too small for most images.
-Inline images would also make profile credentials large.
+Resolving an NFT reference would require apps to query an Ethereum chain.
 An `https://` URL or an `ipfs://` URI keeps the image bytes off-ledger.
 
 ## Examples
@@ -369,7 +391,7 @@ The display of party profiles is expected to be implemented in CC View and Conso
 
 ## Changelog
 
-- 2026-11-11: Aligned with the current Canton Network Credentials Standard
+- 2026-12-XX: Reworked after review and aligned with the Canton Network Credentials Standard as of 2026-12-04: profile sections per issuer, other claims after the properties of this CIP, `preferred-name` taken over from CPRP, properties aligned with ENSIP-5, rules for compact views.
 - 2026-01-27: Initial draft
 
 ## Copyright
