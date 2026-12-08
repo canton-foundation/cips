@@ -10,8 +10,6 @@ License: CC0-1.0
 Requires: CIP-0056
 </pre>
 
-TODO: undo the change to reuse `executeBefore`, it's too confusing and distracting
-
 # Abstract
 
 This CIP specifies an extension for token standard registries to support **time-locked vaults** and requires Canton Coin (CC) to implement it.
@@ -349,7 +347,6 @@ cip-XXXX/memo:vault-status=releasing&vault-release-time=<release time>&vault-rel
 ```
 
 A releasing vault keeps the release delay and watchtowers of the vault it was released from.
-Its memo repeats the release time, which is also its `executeBefore`, so that the memo describes the vault on its own.
 They are part of the [vault key](#merging-vaults), so that a cancelled release can be merged back into the locked vault it came from.
 
 *Example:* A locked vault of 2M CC with a release delay of 72 hours and watchtower `W` is displayed as:
@@ -373,7 +370,7 @@ The choices of the `TransferInstruction` interfaces have this effect on vaults:
 The interface views report:
 
 * status (V1): `TransferPendingInternalWorkflow`.
-* `executeBefore`: the maximum Daml time `9999-12-31T23:59:59.999999Z`
+* `executeBefore`: the maximum Daml time `9999-12-31T23:59:59.999999Z` for all vaults.
 * `expiresAt` (V2): empty for a locked vault, and the release time for a releasing vault.
 * `availableActions` (V2): empty for a locked vault, and `TIA_Reject` with `[[owner], [W1], ..., [Wn]]` for a releasing vault with watchtowers `W1` to `Wn`.
 
@@ -384,8 +381,7 @@ Such attempts fail without effect.
 ### Vault Requests
 
 Vault requests are made by calling `TransferFactory_Transfer` with a self-transfer whose memo gives the request and its parameters.
-For a creation request, `executeBefore` is an ordinary deadline for the request, as for any other transfer.
-For a release request, `executeBefore` is the release time, as explained [below](#release-request).
+The `executeBefore` of a request is an ordinary deadline for the request, as for any other transfer.
 Release requests ignore the transfer amount and return any input holdings unchanged.
 Wallets SHOULD allow the amount `0.0` and not select input holdings in that case.
 
@@ -420,40 +416,31 @@ cip-XXXX/memo:request=create-vault&vault-release-delay-hours=<release delay>&vau
 
 #### Release Request
 
-**Release time:** the transfer's `executeBefore`.
-It must be at least the release delay in the future when the registry processes the request, and at most the release delay plus 24 hours in the future.
-
 **Memo template:**
 
 ```
-cip-XXXX/memo:request=request-release&release-amount=<amount>&<memo of the locked vault, without its prefix>
+cip-XXXX/memo:request=request-release&release-amount=<amount>&release-time=<time>&<memo of the locked vault, without its prefix>
 ```
 
 | Key              | Value                                                                                                     |
 |------------------|-----------------------------------------------------------------------------------------------------------|
 | `request`        | `request-release`                                                                                         |
 | `release-amount` | The amount to release. To release the whole vault, use the full vault amount.                             |
+| `release-time`   | The release time. It must be at least the release delay in the future when the registry processes the request, and at most the release delay plus 24 hours in the future. |
 | `vault-status`, `vault-release-delay-hours`, `vault-watchtowers` | Copied from the memo of the locked vault.                 |
-
-Using `executeBefore` as the release time keeps the token standard's meaning of the field:
-the request instructs the registry to transfer the released amount to the owner, and the resulting releasing vault is the pending transfer instruction
-that completes, and stops being pending, exactly at its `executeBefore`.
-The request and the releasing vault thus carry the release time in the same field, and wallets already offer an input for it.
-Wallets SHOULD default `executeBefore` of release requests to the release delay plus a margin, e.g., one hour, as the defaults they use for ordinary transfers are typically too short.
 
 The registry draws the released amount from the owner's locked vaults with these parameters, merging them as needed,
 as several such vaults can exist when merging did not succeed.
 
 The easiest way to build the memo is to copy the memo of the locked vault,
-and to insert `request=request-release&release-amount=<amount>&` directly after the prefix.
+and to insert `request=request-release&release-amount=<amount>&release-time=<time>&` directly after the prefix.
 
 *Example:* `A` requests the release of 500k CC from the vault above, with release time `2030-01-04T00:00:00Z`:
 
 * sender: `A`
 * receiver: `A`
 * amount: 0.0 CC
-* executeBefore: `2030-01-04T00:00:00Z`
-* memo: `cip-XXXX/memo:request=request-release&release-amount=500000.0&vault-status=locked&vault-release-delay-hours=72.0&vault-watchtowers=["W"]`
+* memo: `cip-XXXX/memo:request=request-release&release-amount=500000.0&release-time=2030-01-04T00:00:00Z&vault-status=locked&vault-release-delay-hours=72.0&vault-watchtowers=["W"]`
 
 The registry must process the request between `2029-12-31T00:00:00Z` and `2030-01-01T00:00:00Z`.
 The result is a releasing vault that is displayed as:
@@ -461,7 +448,6 @@ The result is a releasing vault that is displayed as:
 * sender: `A`
 * receiver: `A`
 * amount: 500000.0 CC
-* executeBefore: `2030-01-04T00:00:00Z`
 * memo: `cip-XXXX/memo:vault-status=releasing&vault-release-time=2030-01-04T00:00:00Z&vault-release-delay-hours=72.0&vault-watchtowers=["W"]`
 
 #### Release Cancellation
@@ -641,10 +627,9 @@ They do so at the registry level, so that they work for all parties and any wall
   However it is difficult to implement under Daml's UTXO semantics, and it is no better than rejecting all the releasing vaults in a single transaction.
 * **Documenting registry bounds off-ledger only:** wallets need the bounds to validate requests and to decide whether to offer vaults at all.
   Publishing them via the token metadata API lets wallets support vaults for every registry without registry-specific configuration.
-* **A memo key for the release time of a release request:** this would keep all request parameters in the memo.
-  However, the releasing vault is a pending transfer instruction that completes at its release time, which is what `executeBefore` expresses in the token standard.
-  Reusing it avoids a second representation of the same time, and wallets already offer an input for it.
-  The cost is that wallets' default `executeBefore` is typically too short for a release request, which the registry rejects with a clear error.
+* **The transfer's `executeBefore` as the release time of a release request:** this would avoid a memo key.
+  However, the token standard defines `executeBefore` as the deadline for executing a transfer, and wallets fill it with a default that users rarely change.
+  A memo key keeps the request self-contained and consistent with the other vault parameters.
 * **Durations and times in microseconds:** these round-trip exactly, but they are hard to read and to edit.
   Release delays in decimal hours and times in ISO 8601 are readable, and still round-trip exactly as registries display them in their exact shortest form.
 
