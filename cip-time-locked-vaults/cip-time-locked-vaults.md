@@ -10,21 +10,6 @@ License: CC0-1.0
 Requires: CIP-0056
 </pre>
 
-TODO:
-- align text to polishing changes
-- remove the notion of a top-up as it is not relevant: in contrast to governance locks, the amount locked does not matter apart from the minimum amounts. The merging is thus a technical details that improves the implementation and UX.
-- use separate sections for wallet and watchtower guidance
-  - use a separate paragraph for the recommendation that registries and wallets consider operating a watchtower service, to make it more clear what's recommended
-- reconsider whether release amounts are really necessary. It seems their ROI is not good enough.
-- make watchtowers only observers of the release vaults, as that's the minimum required
-- also adjust the Rationale to the change in the threat model
-- review and compress the residual risks by focusing on the essence and ignoring technical details; split long paragraphs where helpful
-- it seems to me that it's not necessary to focus on external parties for the value, check where we can just refer to parties, and where we need external parties
-- sort the alternatives by importance, e.g., prioritize functional decisions higher than implementation details
-  - consider grouping to make the long list more understandable
-- by default use bold for emphasis. Use italic only when a lower level of emphasis is required.
-
-
 # Abstract
 
 This CIP specifies an extension for token standard registries to support **time-locked vaults** and requires Canton Coin (CC) to implement it.
@@ -200,7 +185,7 @@ The registry then relocks its funds without expiry as a locked vault with the sa
 Cancelling always cancels the whole releasing vault.
 If an attacker splits a vault into many partial releases, the watchtower can cancel all of them in a single transaction.
 
-Cancelling is exempt from the minimum vault amount, as it does not create additional vaults.
+Cancelling is exempt from the minimum vault amount, as it turns one vault into one vault.
 
 ##### Example: Detecting and Cancelling a Malicious Release
 
