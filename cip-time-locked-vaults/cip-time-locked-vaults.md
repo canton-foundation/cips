@@ -61,85 +61,57 @@ The [Canton Coin implementation](#canton-coin-implementation) specifies the para
 
 ### Terminology
 
-* **Vault**: a holding of an instrument that is locked by its registry until it is released according to the rules of this CIP.
+* **Vault**: funds of an instrument that are locked by its registry until they are released according to the rules of this CIP.
 * **Vault owner**: the party that owns the funds in a vault.
 * **Release delay**: the duration chosen by the owner when creating the vault. It determines how long a requested release takes.
 * **Locked vault**: a vault whose funds are locked until a release is requested.
 * **Releasing vault**: a vault for which a release was requested. Its funds become available to the owner at its **release time**, unless the release is cancelled first.
-* **Watchtower**: a party chosen by the owner when creating the vault that can cancel releases on the owner's behalf.
+* **Watchtower**: a party chosen by the owner when creating the vault that monitors release requests and can cancel releases on the owner's behalf.
+* **Namespace key**: the key that authorizes the topology transactions that set a party's signing keys and hosting.
+* **Cutting off the attacker**: ending an attacker's ability to sign as the owner, e.g., by rotating the owner's signing keys or revoking the attacker's access.
 
-### Threat Model
+### Registry Bounds
 
-Vaults protect the funds of an owner party against an attacker who can get transactions signed as the owner, but cannot change the owner's keys or hosting.
-Without vaults, such an attacker can transfer all of the owner's funds before the owner can react.
-With vaults, the attacker cannot move vaulted funds directly.
-They can at most request a release, which pays out to the owner after the release delay.
-The release delay gives the owner and its watchtowers time to detect the request, cancel it, and cut off the attacker.
-Cutting off the attacker leaves the party and its holdings unchanged, because in Canton the identity of a party is separate from the keys that sign its transactions:
-the signing keys and hosting of a party are set by topology transactions authorized by its namespace key.
-For an external party, the owner controls this namespace key.
-For a local party, its hosting participant signs its transactions, and the participant's operator typically controls its namespace key.
+Every registry that supports vaults sets, per instrument:
 
-Vaults protect against three classes of attacks, which differ in how the attacker gains the ability to sign and how the owner cuts it off:
+* **Maximum release delay**: an upper bound on the release delay of newly created vaults.
+  It bounds the time from a release request to the funds becoming available, unless the release is cancelled by the owner or one of the watchtowers they chose.
+  It protects owners from locking funds for longer than the registry considers reasonable for its instrument, e.g., by a typo in the release delay.
+* **Minimum vault amount**: a lower bound on the amount of locked vaults.
+  Locked vaults can live forever and consume storage on the registry's nodes for all that time.
+  The minimum avoids "dust" vaults whose management overhead exceeds their value.
 
-1. **Stolen signing key.** The attacker obtains a copy of a transaction signing key of the owner.
-   The stolen signing key is replaced in a topology transaction authorized by the party's namespace key.
-2. **Compromised signing access.** The attacker temporarily gains the ability to get transactions signed by the system that holds the owner's signing keys, but not the keys themselves,
-   e.g., via stolen credentials, a compromised device or software component in the signing path, or by tricking approvers into signing.
-   The owner closes this access, e.g., by revoking the credentials or replacing the compromised component.
-   As the keys did not leak, no topology change is needed, which makes this recovery fast.
-3. **Insider attack.** A person or system within the owner's organization, or at one of its service providers, legitimately can get transactions signed as the owner, and abuses this ability.
-   Vaults separate the ability to **request** releases from the ability to let them complete:
-   releases only complete if the watchtowers, operated by other people, do not cancel them.
-   The owner revokes the insider's access, or rotates the keys the insider had access to.
+The minimum vault amount is enforced when creating a vault and on the remaining locked vault of a partial release.
+Actions that consume at least one vault and result in a single vault are allowed to produce vaults below the minimum.
+For example, it is always possible to release the whole amount or to cancel a release,
+even if the registry raised its minimum vault amount after the vault was created.
 
-In all three cases, the attacker can sign any transaction as the owner while the compromise lasts,
-including transactions that create contracts that carry the owner's authority beyond the end of the compromise.
-After a compromise, owners MUST therefore cancel all releases requested during the compromise
-and review the contracts created with their authority during the compromise;
-see [Residual Risks](#residual-risks).
+Registries MAY change their bounds at any time.
+Changes only apply to subsequent actions:
+the release delay of existing vaults stays as chosen when they were created.
+Thus, after the registry lowers its maximum release delay, owners can still release funds from existing vaults within the maximum that applied when the vault was created.
 
-Vaults provide this protection only under these preconditions:
-
-1. **The attacker cannot change the party's keys or hosting.**
-   The party's namespace key is out of the attacker's reach:
-   access to its signing keys or to the system that signs for it, including the access of insiders, does not grant access to its namespace key.
-   For an external party, this requires that its transaction signing keys are distinct from its namespace key,
-   and that its namespace root key is kept offline, or that it uses a decentralized namespace whose threshold the attacker cannot reach.
-   For a local party, this requires that the attacker has no administrative access to its hosting participant.
-   Otherwise the attacker can also change the keys and the hosting of the party, and the owner cannot regain control of the party.
-   Watchtowers can still cancel every release, so the vaulted funds are frozen rather than stolen,
-   but recovering them requires means outside the vaults specified in this CIP.
-   Wallets SHOULD warn owners whose namespace key also signs transactions about this, and help them set up a separate signing key.
-2. **The release delay exceeds the response time.**
-   The release delay is longer than the time the owner needs to detect a release, cancel it, and cut off the attacker,
-   which for a stolen key includes bringing the namespace key online and rotating the signing key on every synchronizer that hosts the party.
-3. **The watchtowers are independent of the attacker.**
-   The attacker, in particular an insider, controls neither the watchtowers nor the channel through which the owner tells its watchtowers which releases to expect.
-   An insider that controls a watchtower can still freeze the funds, but not take them.
-   For vaults without watchtowers, protection against insiders rests entirely on the owner detecting and cancelling the release in time.
-
-See the [Rationale](#rationale) for how this relates to vaults on other chains and for the residual risks.
+Registries enforce their bounds on-ledger, and publish their current values per instrument via the [token metadata API](#discovery).
 
 ### Vault Lifecycle
 
-#### Creation
+#### Creating a Vault
 
 Vaults are created by their owner.
 The owner specifies:
 
-* the instrument and the amount to lock;
-* the release delay, which MUST be positive and at most the registry's [maximum release delay](#registry-bounds);
+* the instrument and the amount to lock, which MUST be at least the minimum vault amount;
+* the release delay, which MUST be positive and at most the maximum release delay;
 * optionally, a list of watchtowers.
 
-The amount MUST be at least the registry's [minimum vault amount](#registry-bounds).
 The funds are taken from the owner's holdings, which the owner provides as inputs.
 
-Watchtowers are observers of the releasing vaults, so that they see every release request.
-They are not observers of locked vaults, as they do not need to see them,
-which keeps the owner's vaulted balances private from its watchtowers.
-Watchtowers can cancel releases, but they cannot request releases or send the funds anywhere.
-Releases always pay out to the owner.
+#### Watchtowers
+
+Watchtowers are observers of releasing vaults, so that they see every release request.
+They are not observers of locked vaults, which keeps the owner's vaulted balances private from its watchtowers.
+
+Watchtowers can cancel releases, but they cannot request releases or send the funds anywhere, as releases always pay out to the owner.
 Watchtowers are thus never trusted with the **safety** of the funds, but they are trusted with the **liveness** of releases:
 a malicious watchtower can cancel every release and thereby freeze the funds.
 Using watchtowers is optional, and owners SHOULD only choose watchtowers they trust to stay live.
@@ -168,9 +140,9 @@ The lower bound enforces the delay.
 The upper bound protects against fat-finger mistakes that put the release time too far into the future.
 
 The registry then splits off the released amount into a **releasing vault**.
-For a partial release, the remaining locked vault MUST hold at least the [minimum vault amount](#registry-bounds).
+For a partial release, the remaining locked vault MUST hold at least the minimum vault amount.
 
-#### Release
+#### Completing a Release
 
 At the release time, the funds of a releasing vault become available to the owner without further action.
 Registries implement this by locking the holdings of a releasing vault with a lock that expires at the release time.
@@ -182,10 +154,8 @@ Registries MAY archive releasing vaults after their release time to reclaim stor
 
 Before the release time, the owner or any of the vault's watchtowers can cancel a releasing vault.
 The registry then relocks its funds without expiry as a locked vault with the same parameters.
-Cancelling always cancels the whole releasing vault.
+Cancelling always cancels the whole releasing vault, and is exempt from the minimum vault amount.
 If an attacker splits a vault into many partial releases, the watchtower can cancel all of them in a single transaction.
-
-Cancelling is exempt from the minimum vault amount, as it turns one vault into one vault.
 
 ##### Example: Detecting and Cancelling a Malicious Release
 
@@ -206,7 +176,7 @@ The vault is locked again.
 The attacker can request the release again, and `W` cancels it again.
 Meanwhile `A` uses their offline namespace key to replace the stolen signing key.
 From then on, the attacker can no longer act as `A`.
-`A` then cancels any remaining releases requested during the compromise, reviews the contracts created with their authority during the compromise, and archives all unexpected ones.
+`A` then cleans up after the compromise, as described in the [threat model](#threat-model).
 
 #### Changing Vault Parameters
 
@@ -214,9 +184,9 @@ The parameters of a vault (release delay and watchtowers) cannot be changed.
 To change them, the owner releases the funds and creates a new vault.
 This is intentional: any change to vault parameters that could weaken the protection must itself go through the release delay.
 
-#### Automatic Vault Merging
+#### Merging Vaults
 
-The protection of a vault does not depend on its amount, apart from the [minimum vault amount](#registry-bounds).
+The protection of a vault does not depend on its amount, apart from the minimum vault amount.
 Merging vaults is thus a technical detail that keeps the number of vault contracts, and of vaults that wallets display, small.
 
 Vaults are identified by their **vault key**.
@@ -228,28 +198,74 @@ In particular, a release cancelled by a watchtower results in a separate locked 
 Merging is best effort, as concurrent actions can result in separate vaults with the same key.
 Registries MAY bound the number of vaults merged in a single transaction.
 
-### Registry Bounds
+### Threat Model
 
-Every registry that supports vaults sets, per instrument:
+Vaults protect the funds of an owner party against an attacker who can get transactions signed as the owner, but cannot change the owner's keys or hosting.
+Without vaults, such an attacker can transfer all of the owner's funds before the owner can react.
+With vaults, the attacker can at most request a release, which pays out to the owner after the release delay.
+The release delay gives the owner and its watchtowers time to detect the request, cancel it, and cut off the attacker.
 
-* **Maximum release delay**: an upper bound on the release delay of newly created vaults.
-  It bounds the time from a release request to the funds becoming available, unless the release is cancelled by the owner or one of the watchtowers they chose.
-  It protects owners from locking funds for longer than the registry considers reasonable for its instrument, e.g., by a typo in the release delay.
-* **Minimum vault amount**: a lower bound on the amount of locked vaults.
-  Locked vaults can live forever and consume storage on the registry's nodes for all that time.
-  The minimum avoids "dust" vaults whose management overhead exceeds their value.
+Cutting off the attacker leaves the party and its holdings unchanged, because in Canton the identity of a party is separate from the keys that sign its transactions:
+the signing keys and hosting of a party are set by topology transactions authorized by its namespace key.
+For an external party, the owner controls this namespace key.
+For a local party, its hosting participant signs its transactions, and the participant's operator typically controls its namespace key.
 
-The minimum vault amount is enforced when creating a vault and on the remaining locked vault of a partial release.
-Actions that consume at least one vault and result in a single vault are allowed to produce vaults below the minimum.
-For example, it is always possible to release the whole amount or to cancel a release,
-even if the registry raised its minimum vault amount after the vault was created.
+#### Attack Classes
 
-Registries MAY change their bounds at any time.
-Changes only apply to subsequent actions:
-the release delay of existing vaults stays as chosen when they were created.
-Thus, after the registry lowers its maximum release delay, owners can still release funds from existing vaults within the maximum that applied when the vault was created.
+Vaults protect against three classes of attacks, which differ in how the attacker gains the ability to sign and how the owner cuts it off:
 
-Registries enforce their bounds on-ledger, and publish their current values per instrument via the [token metadata API](#discovery).
+1. **Stolen signing key.** The attacker obtains a copy of a transaction signing key of the owner.
+   The stolen signing key is replaced in a topology transaction authorized by the party's namespace key.
+2. **Compromised signing access.** The attacker temporarily gains the ability to get transactions signed by the system that holds the owner's signing keys, but not the keys themselves,
+   e.g., via stolen credentials, a compromised device or software component in the signing path, or by tricking approvers into signing.
+   The owner closes this access, e.g., by revoking the credentials or replacing the compromised component.
+   As the keys did not leak, no topology change is needed, which makes this recovery fast.
+3. **Insider attack.** A person or system within the owner's organization, or at one of its service providers, legitimately can get transactions signed as the owner, and abuses this ability.
+   Vaults separate the ability to **request** releases from the ability to let them complete:
+   releases only complete if the watchtowers, operated by other people, do not cancel them.
+   The owner revokes the insider's access, or rotates the keys the insider had access to.
+
+In all three cases, the attacker can sign any transaction as the owner while the compromise lasts.
+After a compromise, owners MUST therefore clean up as described in [Residual Risks](#residual-risks).
+
+#### Preconditions
+
+Vaults provide this protection only under these preconditions:
+
+1. **The attacker cannot change the party's keys or hosting.**
+   Access to the party's signing keys or to the system that signs for it, including the access of insiders, does not grant access to its namespace key.
+   For an external party, its transaction signing keys are distinct from its namespace key,
+   and its namespace root key is kept offline, or it uses a decentralized namespace whose threshold the attacker cannot reach.
+   For a local party, the attacker has no administrative access to its hosting participant.
+2. **The release delay exceeds the response time.**
+   The release delay is longer than the time the owner needs to detect a release, cancel it, and cut off the attacker,
+   which for a stolen key includes bringing the namespace key online and rotating the signing key on every synchronizer that hosts the party.
+3. **The watchtowers are independent of the attacker.**
+   The attacker, in particular an insider, controls neither the watchtowers nor the channel through which the owner tells its watchtowers which releases to expect.
+   For vaults without watchtowers, protection against insiders rests entirely on the owner detecting and cancelling the release in time.
+
+#### Residual Risks
+
+Vaults leave these risks:
+
+1. **Authority stored in contracts.** While the attacker can sign as the owner, they can create contracts that let them act with the owner's authority after they are cut off,
+   e.g., `TransferCommand` contracts of CC with an attacker-controlled delegate.
+   If such a contract exists when a release completes, the attacker can drain the released funds.
+   Owners MUST therefore cancel all releases requested during the compromise, and archive such contracts before letting releases complete.
+
+   The review is bounded, as the attacker can only create contracts of templates vetted by the owner's hosting participants.
+   If a contract cannot be archived by the owner alone, the owner keeps the funds in the vault by cancelling releases.
+2. **Attacker can change the party's keys or hosting.** If precondition 1 fails, the owner cannot cut off the attacker.
+   Watchtowers can still cancel every release, so the funds are frozen, not stolen, but recovering them requires means outside this CIP.
+
+   Owners SHOULD keep the namespace key offline or use a decentralized namespace.
+   Owners that do not trust the operator of their hosting participant SHOULD use external parties, hosted with a confirmation threshold of at least two independent participants.
+3. **Malicious watchtowers.** A watchtower can cancel every release, and thereby freeze the funds, possibly forever, but it cannot take them.
+   Owners accept this risk when they choose watchtowers.
+4. **Governance of the registry.** The registry admin enforces the locks.
+   Owners trust the registry, as they do for all their holdings of its instruments.
+
+See the [Rationale](#rationale) for how this relates to vaults on other chains.
 
 ## Token Standard Interface
 
@@ -335,7 +351,7 @@ cip-XXXX/memo:vault-status=releasing&vault-release-time=<release time>&vault-rel
 ```
 
 A releasing vault keeps the release delay and watchtowers of the vault it was released from.
-They are part of the [vault key](#automatic-vault-merging), so that a cancelled release can be merged back into the locked vault it came from.
+They are part of the [vault key](#merging-vaults), so that a cancelled release can be merged back into the locked vault it came from.
 
 **Example:** A locked vault of 2M CC with a release delay of 72 hours and watchtower `W` is displayed as:
 
@@ -452,6 +468,7 @@ Using it is not required.
 Wallets SHOULD show vaults separately from other pending transfers and from ordinary self-transfers, and offer input forms for vault requests.
 Wallets SHOULD validate vault requests against the registry bounds [published by the registry](#discovery) before submitting them.
 Wallets SHOULD warn owners against release delays shorter than the time they need to detect a compromise and cut off the attacker.
+Wallets SHOULD warn owners whose namespace key also signs their transactions that vaults then only freeze stolen funds, and help them set up a separate signing key.
 
 ### Watchtower Guidance
 
@@ -554,31 +571,6 @@ A recovery party protects only the vaulted funds.
 
 We therefore do not include a recovery party in this CIP.
 A recovery party can be added in a backwards-compatible way, as an optional vault parameter, should a concrete need arise.
-
-### Residual Risks
-
-Vaults leave these risks:
-
-1. **Authority stored in contracts.** While the attacker can sign as the owner, they can create contracts that let them act with the owner's authority after they are cut off,
-   e.g., `TransferCommand` contracts of CC with an attacker-controlled delegate.
-   If such a contract exists when a release completes, the attacker can drain the released funds.
-   Owners MUST therefore cancel all releases requested during the compromise, and archive such contracts before letting releases complete.
-
-   The review is bounded, as the attacker can only create contracts of templates vetted by the owner's hosting participants.
-   If a contract cannot be archived by the owner alone, the owner keeps the funds in the vault by cancelling releases.
-   A recovery to a fresh party would avoid this cleanup.
-2. **Attacker can change the party's keys or hosting.** If the attacker controls the party's namespace key, or has administrative access to the participant hosting a local party, the owner cannot cut them off.
-   Watchtowers can still cancel every release, so the funds are frozen, not stolen.
-   A Bitcoin vault would sweep them to the recovery destination instead.
-
-   Owners SHOULD keep the namespace key offline or use a decentralized namespace.
-   Owners that do not trust the operator of their hosting participant SHOULD use external parties, hosted with a confirmation threshold of at least two independent participants.
-3. **Malicious watchtowers.** A watchtower can cancel every release, and thereby freeze the funds, possibly forever, but it cannot take them.
-   Owners accept this risk when they choose watchtowers.
-4. **Delay shorter than response time.** The protection fails if the owner cannot detect a release, cancel it, and cut off the attacker within the release delay.
-   Wallets SHOULD make this explicit when owners choose a release delay.
-5. **Governance of the registry.** The registry admin enforces the locks.
-   Owners trust the registry, as they do for all their holdings of its instruments.
 
 ## Related Designs on Ethereum
 
