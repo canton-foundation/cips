@@ -606,53 +606,63 @@ They do so at the registry level, so that they work for all parties and any wall
 
 ## Alternatives Considered
 
-* **Dedicated Daml interfaces and off-ledger API for vaults:** a vault-specific API would give wallets and apps typed access to vaults.
-  However, it requires every wallet to integrate a new API before owners can use vaults, and it doubles the API surface that registries must implement and maintain.
-  The governance locks of [CIP-0127](../cip-0127/cip-0127.md) started out with both a compatibility mode and planned dedicated interfaces, and ended up using the token standard transfer APIs only.
-  We follow that experience.
-* **Custom controllers given as sets of sets of parties:** this would allow, e.g., requiring a co-signer for every release, or a quorum of watchtowers to cancel.
-  It requires proposals that collect the votes of several controllers, with their own expiry and display rules.
-  Owner-controlled releases with a list of individual watchtowers cover the core use case at a fraction of the complexity.
-  Custom controllers can be added later as optional vault parameters.
+We list the alternatives by group, and within each group by importance.
+
+### Security Model
+
 * **Recovery party fixed at vault creation:** a direct copy of the Bitcoin design.
   The watchtowers could sweep a vault into a locked "pending recovery" contract that a recovery party accepts later.
   This additionally covers compromised namespace keys and hosting participants, and avoids the cleanup of authority stored in contracts.
   However it requires owners to manage a second party, and adds a third vault state with its own requests.
   See [Relation to Bitcoin Vaults](#relation-to-bitcoin-vaults) for why we consider cancel plus key rotation sufficient.
-* **Linear vesting over the release delay:** this would allow an attacker to take part of the funds before the owner reacts, and it requires a pull-based withdrawal step.
-  Releasing all funds at the end of the delay is simpler and better aligned with the purpose of vaults.
-* **Mutable vault parameters:** letting owners change the release delay or watchtowers in place would require a delay for every change that weakens the protection.
-  Releasing and creating a new vault achieves the same effect with the existing mechanisms.
-* **Transferring vaults between owners:** transferring vaulted funds is a release followed by a transfer.
-  A direct transfer would need its own protection against attackers who can sign as the owner.
 * **Releasing to a third party:** a release request could name a receiver other than the owner, saving the follow-up transfer.
   However, a malicious release that is not cancelled in time would then be a loss, not a return of the funds to the owner,
   and the protection would rest on detection within the release delay alone instead of also on key rotation.
   Owner-only releases keep the guarantee that an attacker who can sign as the owner cannot take vaulted funds.
-* **Fixed maximum release delay without registry configuration:** different assets and jurisdictions have different needs.
-  A per-registry, per-instrument maximum lets each registry decide, and lets SVs decide for CC.
-* **Applying a lowered maximum release delay to existing vaults:** this would let a single governance decision cut the protection of all existing vaults without notice.
-  Keeping the release delay chosen at creation is simpler to implement, and a lowered maximum still applies to all vaults once existing vaults have been released and recreated.
 * **Owner escape release:** the owner could request a release with the registry's maximum release delay that watchtowers cannot cancel.
   This would bound the griefing by malicious watchtowers, but it would also let an attacker who can sign as the owner bypass the watchtowers.
   As watchtowers are optional and chosen by the owner, we prefer the simpler logic of letting watchtowers cancel every release.
-* **Transfers to a special lock manager party:** the governance locks of CIP-0127 represent locks as transfers to an unhosted special party.
-  Self-transfers avoid introducing such a party, and they let owners cancel releases with the reject choice of both `TransferInstructionV1` and `TransferInstructionV2`, as they are the receiver.
-* **A dedicated action to cancel all releases of a vault:** this would protect watchtowers against an attacker that splits a vault into many partial releases.
-  However it is difficult to implement under Daml's UTXO semantics, and it is no better than rejecting all the releasing vaults in a single transaction.
-* **A separate request to cancel a release:** rejecting the transfer instruction that represents the releasing vault reuses an action that wallets already support.
-* **The transfer's `executeBefore` as the release time of a release request:** this would avoid a memo key.
-  However, the token standard defines `executeBefore` as the deadline for executing a transfer, and wallets fill it with a default that users rarely change.
-  A memo key keeps the request self-contained and consistent with the other vault parameters.
-* **Durations and times in microseconds:** these round-trip exactly, but they are hard to read and to edit.
-  Release delays in decimal hours and times in ISO 8601 are readable, and still round-trip exactly as registries display them in their exact shortest form.
+* **Custom controllers given as sets of sets of parties:** this would allow, e.g., requiring a co-signer for every release, or a quorum of watchtowers to cancel.
+  It requires proposals that collect the votes of several controllers, with their own expiry and display rules.
+  Owner-controlled releases with a list of individual watchtowers cover the core use case at a fraction of the complexity.
+  Custom controllers can be added later as optional vault parameters.
+* **Linear vesting over the release delay:** this would allow an attacker to take part of the funds before the owner reacts, and it requires a pull-based withdrawal step.
+  Releasing all funds at the end of the delay is simpler and better aligned with the purpose of vaults.
+* **Applying a lowered maximum release delay to existing vaults:** this would let a single governance decision cut the protection of all existing vaults without notice.
+  Keeping the release delay chosen at creation is simpler to implement, and a lowered maximum still applies to all vaults once existing vaults have been released and recreated.
+
+### Vault Semantics
+
+* **Mutable vault parameters:** letting owners change the release delay or watchtowers in place would require a delay for every change that weakens the protection.
+  Releasing and creating a new vault achieves the same effect with the existing mechanisms.
+* **Transferring vaults between owners:** transferring vaulted funds is a release followed by a transfer.
+  A direct transfer would need its own protection against attackers who can sign as the owner.
+* **Fixed maximum release delay without registry configuration:** different assets and jurisdictions have different needs.
+  A per-registry, per-instrument maximum lets each registry decide, and lets SVs decide for CC.
 * **No minimum vault amount:** every vault consumes storage on the registry's nodes.
   A minimum amount prevents dust vaults without restricting legitimate use.
 * **A minimum release amount:** this would prevent an attacker from splitting a vault into many dust releases that watchtowers must cancel.
   However, every release request costs the attacker traffic, and watchtowers can cancel many releases in a single transaction.
   The protection does not justify an additional bound that registries must configure and wallets must validate.
+
+### Interface
+
+* **Dedicated Daml interfaces and off-ledger API for vaults:** a vault-specific API would give wallets and apps typed access to vaults.
+  However, it requires every wallet to integrate a new API before owners can use vaults, and it doubles the API surface that registries must implement and maintain.
+  The governance locks of [CIP-0127](../cip-0127/cip-0127.md) started out with both a compatibility mode and planned dedicated interfaces, and ended up using the token standard transfer APIs only.
+  We follow that experience.
+* **Transfers to a special lock manager party:** the governance locks of CIP-0127 represent locks as transfers to an unhosted special party.
+  Self-transfers avoid introducing such a party, and they let owners cancel releases with the reject choice of both `TransferInstructionV1` and `TransferInstructionV2`, as they are the receiver.
+* **A separate request to cancel a release:** rejecting the transfer instruction that represents the releasing vault reuses an action that wallets already support.
+* **A dedicated action to cancel all releases of a vault:** this would protect watchtowers against an attacker that splits a vault into many partial releases.
+  However it is difficult to implement under Daml's UTXO semantics, and it is no better than rejecting all the releasing vaults in a single transaction.
 * **Documenting registry bounds off-ledger only:** wallets need the bounds to validate requests and to decide whether to offer vaults at all.
   Publishing them via the token metadata API lets wallets support vaults for every registry without registry-specific configuration.
+* **The transfer's `executeBefore` as the release time of a release request:** this would avoid a memo key.
+  However, the token standard defines `executeBefore` as the deadline for executing a transfer, and wallets fill it with a default that users rarely change.
+  A memo key keeps the request self-contained and consistent with the other vault parameters.
+* **Durations and times in microseconds:** these round-trip exactly, but they are hard to read and to edit.
+  Release delays in decimal hours and times in ISO 8601 are readable, and still round-trip exactly as registries display them in their exact shortest form.
 
 # Reference Implementation
 
