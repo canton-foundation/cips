@@ -25,11 +25,10 @@ The owner and their watchtowers get time to detect the release request, cancel i
 Registries bound the use of vaults with two parameters:
 
 1. A **maximum release delay**, so that funds cannot be locked forever or for too long.
-   The owner can always request an escape release that only they can cancel, so that no watchtower can keep the funds locked for longer.
 2. A **minimum vault amount**, to avoid "dust" vaults whose management overhead exceeds their value.
 
 All interaction with vaults happens through the existing token standard transfer APIs.
-Vaults and vault requests are represented as transfers to a special *vault manager party*, whose memos specify the vault parameters and requests.
+Vaults and vault requests are represented as self-transfers of the owner, whose memos specify the vault parameters and requests.
 Any wallet that supports two-step transfers can thus use vaults without changes.
 
 # Specification
@@ -98,6 +97,9 @@ The funds are taken from the owner's holdings, which the owner provides as input
 Watchtowers are observers of the vault, so that they can monitor it.
 They can cancel releases, but they cannot request releases or send the funds anywhere.
 Releases always pay out to the owner.
+Watchtowers are thus never trusted with the *safety* of the funds, but they are trusted with the *liveness* of releases:
+a malicious watchtower can cancel every release and thereby freeze the funds.
+Using watchtowers is optional, and owners SHOULD only choose watchtowers they trust to stay live.
 
 ##### Example: Creating a Vault with a Watchtower
 
@@ -135,22 +137,6 @@ The upper bound protects against fat-finger mistakes.
 The registry then splits off the released amount into a *releasing vault*.
 For a partial release, both the remaining locked vault and the releasing vault MUST hold at least the minimum vault amount.
 
-#### Owner Escape Release
-
-A malicious or faulty watchtower could cancel every release, and thereby keep the funds locked forever.
-To guarantee that funds are never locked for longer than the registry allows,
-the owner can request an *escape release* instead of a normal release:
-
-* Its release delay is the larger of the vault's release delay and the registry's current maximum release delay.
-* Only the owner can cancel it.
-
-The escape release does not weaken the protection against a stolen owner key:
-the attacker still has to wait for at least the vault's release delay, and the owner can cancel the release and rotate the key in the meantime.
-However, the owner must detect escape releases themselves, as their watchtowers cannot cancel them.
-Watchtowers SHOULD alert the owner about any escape release.
-
-Releasing vaults record whether they result from an escape release.
-
 #### Release
 
 At the release time, the funds of a releasing vault become available to the owner without further action.
@@ -161,7 +147,7 @@ Registries MAY archive releasing vaults after their release time to reclaim stor
 
 #### Cancelling a Release
 
-Before the release time, the owner or any of the vault's watchtowers can cancel a releasing vault, except that only the owner can cancel escape releases.
+Before the release time, the owner or any of the vault's watchtowers can cancel a releasing vault.
 The registry then relocks its funds without expiry, and merges them back into a locked vault with the same key (if one exists).
 Cancelling always cancels the whole releasing vault.
 If an attacker splits a vault into many partial releases, the watchtower cancels all of them in a single transaction.
@@ -200,6 +186,7 @@ This is intentional: any change to vault parameters that could weaken the protec
 Every registry that supports vaults sets, per instrument:
 
 * **Maximum release delay**: an upper bound on the release delay of newly created vaults.
+  It bounds the time from a release request to the funds becoming available, unless the release is cancelled by the owner or one of the watchtowers they chose.
 * **Minimum vault amount**: a lower bound on the amount of every vault created by an action that results in additional vaults.
 
 The minimum vault amount is enforced when creating a vault and on both resulting vaults of a partial release.
@@ -223,11 +210,9 @@ and apps such as watchtowers integrate by reading and creating transfers.
 
 ### Encoding
 
-All vault transfers have the *vault manager party* as their receiver:
-
-* `cip-XXXX_vault-manager::1220000000000000000000000000000000000000000000000000000000000000abcd`
-
-This party is not hosted by any participant. It only serves to identify vault transfers.
+Vaults and vault requests are represented as *self-transfers* of the owner, i.e., transfers whose sender and receiver are both the owner.
+They are identified by their memo, which starts with `cip-XXXX/memo:`.
+Registries MUST treat every self-transfer with such a memo as a vault request, and MUST reject all other transfers with such a memo.
 
 Vault parameters and requests are encoded both in the transfer's metadata and in its memo:
 
@@ -252,7 +237,7 @@ Every vault is a contract that implements the `TransferInstruction` interfaces o
 Wallets thus display it as a pending transfer with:
 
 * sender: `<owner>`
-* receiver: the vault manager party
+* receiver: `<owner>`
 * amount: the vault amount
 * input holdings: the locked holdings backing the vault
 * memo: `cip-XXXX/memo:<vault-parameters>`
@@ -269,36 +254,33 @@ Releasing vaults have these key-value pairs:
 * `vault-release-delay-micros=<release delay>`
 * `vault-watchtowers=<watchtowers>` (only if the vault has watchtowers)
 * `vault-release-time-micros=<release time>`
-* `vault-escape-release=true` (only for escape releases)
 
 The accept and withdraw choices of vaults fail.
-The reject choice of `TransferInstructionV2` [cancels a release](#release-cancellation); it fails for locked vaults.
+The reject choice [cancels a release](#release-cancellation); it fails for locked vaults.
+Wallets that only support `TransferInstructionV1` may offer the owner to accept or withdraw a vault, as the owner is both sender and receiver; these actions fail without effect.
 
 *Example:* A locked vault of 2M CC with a release delay of 72 hours is displayed as:
 
 * sender: `A`
-* receiver: the vault manager party
+* receiver: `A`
 * amount: 2M CC
 * memo: `cip-XXXX/memo:vault-status=locked&vault-release-delay-micros=259200000000`
 
 ### Vault Requests
 
-Vault requests are made by calling `TransferFactory_Transfer` with a transfer to the vault manager party, whose memo gives the request and its parameters.
+Vault requests are made by calling `TransferFactory_Transfer` with a self-transfer whose memo gives the request and its parameters.
 Release requests ignore the transfer amount and return any input holdings unchanged.
 Wallets SHOULD allow the amount `0.0` and not select input holdings in that case.
 
-Release requests identify the targeted vault by its key:
-
-* The owner is given by `target-vault-owner=<owner>`.
-* The vault parameters are given by the same key-value pairs as in the memo of the targeted vault.
-  They can be copied from that memo.
+Release requests identify the targeted vault of the owner by the same key-value pairs as in the memo of the targeted vault.
+They can be copied from that memo.
 
 The result of a request is the resulting vault, as a pending transfer instruction.
 
 #### Vault Creation Request
 
 * sender: `<owner>`
-* receiver: the vault manager party
+* receiver: `<owner>`
 * amount: `<amount to lock>`
 * memo: `cip-XXXX/memo:`
   * `request=create-vault&`
@@ -308,14 +290,14 @@ The result of a request is the resulting vault, as a pending transfer instructio
 *Example:* `A` creates a 2M CC vault with a release delay of 72 hours and watchtower `W` using this transfer:
 
 * sender: `A`
-* receiver: the vault manager party
+* receiver: `A`
 * amount: 2M CC
 * memo: `cip-XXXX/memo:request=create-vault&vault-release-delay-micros=259200000000&vault-watchtowers=["W"]`
 
 #### Release Request
 
 * sender: `<owner>`
-* receiver: the vault manager party
+* receiver: `<owner>`
 * amount: `<ignored>`
 * executeBefore: the release time
 * memo: `cip-XXXX/memo:`
@@ -326,37 +308,36 @@ The result of a request is the resulting vault, as a pending transfer instructio
 The release time is given by the transfer's `executeBefore` field.
 `executeBefore` minus the release delay MUST be in the future, and at most 24 hours in the future.
 
-The owner requests an [escape release](#owner-escape-release) by sending the same transfer with `request=request-escape-release`.
-Its release delay is then the escape release delay instead of the vault's release delay.
-
 *Example:* `A` requests the release of 500k CC from a vault without watchtowers and a release delay of 72 hours, with release time `2030-01-04T00:00:00Z`:
 
 * sender: `A`
-* receiver: the vault manager party
+* receiver: `A`
 * amount: 0.0 CC
 * executeBefore: `2030-01-04T00:00:00Z`
-* memo: `cip-XXXX/memo:request=request-release&release-amount=500000&target-vault-owner=A&vault-status=locked&vault-release-delay-micros=259200000000`
+* memo: `cip-XXXX/memo:request=request-release&release-amount=500000&vault-status=locked&vault-release-delay-micros=259200000000`
 
 The request must be submitted before `2030-01-01T00:00:00Z`.
 The result is a releasing vault that is displayed as:
 
 * sender: `A`
-* receiver: the vault manager party
+* receiver: `A`
 * amount: 500k CC
 * memo: `cip-XXXX/memo:vault-status=releasing&vault-release-delay-micros=259200000000&vault-release-time-micros=1893715200000000`
 
 ### Release Cancellation
 
-Releases are cancelled by exercising the `TransferInstructionV2` reject choice on the releasing vault, with the owner or a watchtower as the actor.
-The `availableActions` of a releasing vault thus list `TIA_Reject` for the owner and each watchtower, or only for the owner in case of an escape release.
-A watchtower that sees several unexpected releases rejects all of them in a single transaction.
+Releases are cancelled by rejecting the releasing vault:
 
-Wallets that only support `TransferInstructionV1` cannot cancel releases, as its reject choice is controlled by the receiver, i.e., the vault manager party.
+* The owner, as the receiver of the self-transfer, can use the reject choice of either `TransferInstructionV1` or `TransferInstructionV2`.
+* Watchtowers use the reject choice of `TransferInstructionV2` with themselves as the actor.
+  The `availableActions` of a releasing vault thus list `TIA_Reject` for the owner and each watchtower.
+
+A watchtower that sees several unexpected releases rejects all of them in a single transaction.
 
 ### Wallet and Watchtower Guidance
 
-Wallets SHOULD show vaults separately from other pending transfers, offer input forms for vault requests, and warn owners against release delays shorter than the time they need to detect a stolen key and rotate it.
-Watchtowers SHOULD cancel all releases that the owner did not tell them to expect, and alert the owner about every escape release.
+Wallets SHOULD show vaults separately from other pending transfers and from ordinary self-transfers, offer input forms for vault requests, and warn owners against release delays shorter than the time they need to detect a stolen key and rotate it.
+Watchtowers SHOULD cancel all releases that the owner did not tell them to expect, and alert the owner about them.
 
 ## Canton Coin Implementation
 
@@ -378,7 +359,8 @@ The implementation reuses the building blocks of the [`GovernanceLock` implement
 * Vaults are a new template that is signed by the DSO party and the owner, and that holds a `LockedAmulet` locked for the DSO party.
   Like governance locks, it uses the contract key consisting of all vault parameters to find and merge vaults with the same key, merging at most 20 vaults per transaction.
 * Releasing splits the `LockedAmulet` into a locked part and a part whose lock expires at the release time, analogous to how unlocking a governance lock creates a vesting lock.
-* The Amulet `TransferFactory` handles transfers to the vault manager party, in the same way it handles transfers to the governance lock manager party.
+* The Amulet `TransferFactory` handles self-transfers with a vault memo as vault requests.
+  It already rejects ordinary transfers whose memo starts with a `cip-<number>/memo:` prefix, so vault requests cannot be confused with ordinary self-transfers.
 * SV automation archives releasing vaults after their release time, analogous to the archival of fully vested governance locks.
 
 As for governance locks, all locking and unlocking happens through zero-fee transfers.
@@ -438,7 +420,7 @@ The roles thus map as follows:
 
 Assume the owner meets the [preconditions](#threat-model): their signing keys are distinct from the namespace key, and the namespace key is at least as well protected as the cold key of a Bitcoin recovery destination.
 Then a Canton vault with watchtowers gives the core guarantee of a Bitcoin vault with recovery: the thief of the hot key cannot take the vaulted funds.
-A malicious watchtower can delay a release by at most the escape release delay.
+A malicious watchtower can freeze the funds, but it cannot take them.
 Cancel plus rotation keeps the funds with the owner instead of moving them to a separate party.
 This avoids managing a second identity, and holdings stay where wallets and accounting expect them.
 
@@ -466,15 +448,14 @@ The mapping above has these limits:
 2. **Compromised namespace key or hosting participant.** If the attacker controls the owner party's namespace key, the owner cannot rotate keys and cannot recover the party.
    The same holds for local parties hosted on a compromised participant, which hold all keys of the party.
    Recovering a party from a compromised hosting participant requires changing its hosting, not just rotating a key.
-   The watchtowers can still cancel every normal release, but not escape releases.
-   If the legitimate owner still holds a valid signing key, they can keep cancelling escape releases, and the funds are frozen.
-   Otherwise the attacker obtains the funds after the escape release delay.
+   The watchtowers can still cancel every release, so the funds are frozen, not stolen.
    A Bitcoin vault would sweep them to the recovery destination instead.
    Vault owners SHOULD use external parties with an offline namespace root key or a decentralized namespace.
    They SHOULD be hosted with a confirmation threshold of at least two independent participants.
-3. **Escape releases bypass watchtowers.** An attacker with the owner key can request an escape release, which watchtowers cannot cancel.
-   The owner then has at least the escape release delay to detect it, cancel it, and rotate the key.
-   This is the price of guaranteeing that no watchtower can keep funds locked forever.
+3. **Malicious watchtowers.** A watchtower can cancel every release, and thereby keep the funds locked for longer than the maximum release delay, possibly forever.
+   It cannot take the funds.
+   Bitcoin's recovery-authorization keys carry a similar griefing risk, though a Bitcoin vault always ends with the funds in the owner's cold storage.
+   Owners accept this risk when they choose to use watchtowers.
 4. **Delay shorter than response time.** The protection only works if the release delay is longer than the time the owner needs to detect a release, cancel it, bring the namespace key online, and rotate keys on every synchronizer hosting the party.
    Wallets SHOULD make this explicit when owners choose a release delay.
 5. **Governance of the registry.** The registry admin enforces the locks.
@@ -505,8 +486,11 @@ The mapping above has these limits:
   A per-registry, per-instrument maximum lets each registry decide, and lets SVs decide for CC.
 * **Applying a lowered maximum release delay to existing vaults:** this would let a single governance decision cut the protection of all existing vaults without notice.
   Keeping the release delay chosen at creation is simpler to implement, and a lowered maximum still applies to all vaults once existing vaults have been released and recreated.
-* **No owner escape release:** without it, a watchtower could keep funds locked forever, which defeats the purpose of the maximum release delay.
-  The alternative of bounding the number of cancellations would let an attacker with the owner key exhaust them.
+* **Owner escape release:** the owner could request a release with the registry's maximum release delay that watchtowers cannot cancel.
+  This would bound the griefing by malicious watchtowers, but it would also let an attacker with the owner key bypass the watchtowers.
+  As watchtowers are optional and chosen by the owner, we prefer the simpler logic of letting watchtowers cancel every release.
+* **Transfers to a special lock manager party:** the governance locks of CIP-0127 represent locks as transfers to an unhosted special party.
+  Self-transfers avoid introducing such a party, and they let owners cancel releases with the reject choice of both `TransferInstructionV1` and `TransferInstructionV2`, as they are the receiver.
 * **A dedicated action to cancel all releases of a vault:** this would protect watchtowers against an attacker that splits a vault into many partial releases.
   However it is difficult to implement under Daml's UTXO semantics, and it is no better than rejecting all the releasing vaults in a single transaction.
 * **A separate request to cancel a release:** rejecting the transfer instruction that represents the releasing vault reuses an action that wallets already support.
