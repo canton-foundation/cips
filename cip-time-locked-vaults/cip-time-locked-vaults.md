@@ -45,7 +45,7 @@ Canton Coin is the first registry to implement it.
 
 The specification has three parts.
 The [high-level specification](#high-level-specification) defines the functionality of vaults.
-The [token standard interface](#token-standard-interface) specifies how registries expose vaults through the token standard transfer APIs.
+The [token standard interface](#token-standard-interface) specifies how registries expose vaults through the token standard transfer APIs, and announce them through its metadata API.
 The [Canton Coin implementation](#canton-coin-implementation) specifies the parameters and governance used for vaults of CC.
 
 ## High-Level Specification
@@ -89,7 +89,7 @@ Vaults protect against stolen signing keys only under these preconditions:
 2. The owner's namespace root key is kept offline, or the owner uses a decentralized namespace whose threshold the attacker cannot reach.
 3. The release delay is longer than the time the owner needs to detect a release, cancel it, and bring the namespace key online to rotate the signing key on every synchronizer that hosts the party.
 
-See the [Rationale](#rationale) for how this relates to Bitcoin vaults and for the residual risks.
+See the [Rationale](#rationale) for how this relates to vaults on other chains and for the residual risks.
 
 ### Vault Lifecycle
 
@@ -125,7 +125,7 @@ Owner `A` holds 2M CC and uses watchtower service `W`.
 
 `W` sees every release request on this vault.
 `A` tells `W` out of band which releases to expect, e.g., via a confirmation in `W`'s app.
-If `W` sees a release request it was not told to expect, then it cancels the release and alerts `A`.
+If `W` sees a release request it was not told to expect, then it alerts `A` and, as agreed with `A`, cancels the release.
 
 #### Requesting a Release
 
@@ -154,7 +154,7 @@ The registry then relocks its funds without expiry, and merges them back into a 
 Cancelling always cancels the whole releasing vault.
 If an attacker splits a vault into many partial releases, the watchtower can cancel all of them in a single transaction.
 
-Cancelling is exempt from the minimum vault amount, as it does not create additional vaults.
+Cancelling is exempt from the minimum vault and release amounts, as it does not create additional vaults.
 
 ##### Example: Detecting and Cancelling a Malicious Release
 
@@ -562,7 +562,7 @@ The mapping above has these limits:
 
 No Ethereum standard specifies delayed withdrawals with cancellation; ERC-4626 "Tokenized Vaults" are unrelated yield-bearing vaults.
 The closest designs are smart-account modules:
-the [Zodiac Delay Modifier](https://github.com/gnosisguild/zodiac-modifier-delay) for Safe queues transactions for a cooldown period during which the account can veto them,
+the [Zodiac Delay Modifier](https://github.com/zodiaceco/zodiac-modifier-delay) for Safe queues transactions for a cooldown period during which the account can veto them,
 and social recovery wallets such as [Argent](https://www.argent.xyz/) and the draft [ERC-7093](https://eips.ethereum.org/EIPS/eip-7093) let guardians rotate the owner key after a delay that the owner can cancel.
 Time-locked vaults combine both ideas: a delay on spending, and key rotation to recover the owner account.
 They do so at the registry level, so that they work for externally signed parties and any wallet that supports two-step transfers, without a smart-account layer.
