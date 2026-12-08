@@ -80,7 +80,7 @@ The [Canton Coin implementation](#canton-coin-implementation) specifies the para
 * **Vault owner**: the party that owns the funds in a vault.
 * **Release delay**: the duration chosen by the owner when creating the vault. It determines how long a requested release takes.
 * **Locked vault**: a vault whose funds are locked until a release is requested.
-* **Releasing vault**: a vault for which a release was requested. Its funds become available to the owner at its *release time*, unless the release is cancelled first.
+* **Releasing vault**: a vault for which a release was requested. Its funds become available to the owner at its **release time**, unless the release is cancelled first.
 * **Watchtower**: a party chosen by the owner when creating the vault that can cancel releases on the owner's behalf.
 
 ### Threat Model
@@ -104,7 +104,7 @@ Vaults protect against three classes of attacks, which differ in how the attacke
    The owner closes this access, e.g., by revoking the credentials or replacing the compromised component.
    As the keys did not leak, no topology change is needed, which makes this recovery fast.
 3. **Insider attack.** A person or system within the owner's organization, or at one of its service providers, legitimately can get transactions signed as the owner, and abuses this ability.
-   Vaults separate the ability to *request* releases from the ability to let them complete:
+   Vaults separate the ability to **request** releases from the ability to let them complete:
    releases only complete if the watchtowers, operated by other people, do not cancel them.
    The owner revokes the insider's access, or rotates the keys the insider had access to.
 
@@ -155,7 +155,7 @@ They are not observers of locked vaults, as they do not need to see them,
 which keeps the owner's vaulted balances private from its watchtowers.
 Watchtowers can cancel releases, but they cannot request releases or send the funds anywhere.
 Releases always pay out to the owner.
-Watchtowers are thus never trusted with the *safety* of the funds, but they are trusted with the *liveness* of releases:
+Watchtowers are thus never trusted with the **safety** of the funds, but they are trusted with the **liveness** of releases:
 a malicious watchtower can cancel every release and thereby freeze the funds.
 Using watchtowers is optional, and owners SHOULD only choose watchtowers they trust to stay live.
 
@@ -182,7 +182,7 @@ and at most the release delay plus 24 hours in the future.
 The lower bound enforces the delay.
 The upper bound protects against fat-finger mistakes that put the release time too far into the future.
 
-The registry then splits off the released amount into a *releasing vault*.
+The registry then splits off the released amount into a **releasing vault**.
 For a partial release, the remaining locked vault MUST hold at least the [minimum vault amount](#registry-bounds).
 
 #### Release
@@ -234,7 +234,7 @@ This is intentional: any change to vault parameters that could weaken the protec
 The protection of a vault does not depend on its amount, apart from the [minimum vault amount](#registry-bounds).
 Merging vaults is thus a technical detail that keeps the number of vault contracts, and of vaults that wallets display, small.
 
-Vaults are identified by their *vault key*.
+Vaults are identified by their **vault key**.
 The key consists of the registry admin, the owner, the instrument, the release delay, the sorted and deduplicated list of watchtowers, and the vault state (locked, or releasing with its release time).
 When an action results in a locked vault with the same key as an existing locked vault, the registry SHOULD merge the two.
 Registries can only merge vaults that are visible to the submitter of the action.
@@ -292,7 +292,7 @@ The field is backwards compatible: existing clients ignore it.
 
 ### Self-Transfers with a Vault Memo
 
-Vaults and vault requests are represented as *self-transfers* of the owner, i.e., transfers whose sender and receiver are both the owner.
+Vaults and vault requests are represented as **self-transfers** of the owner, i.e., transfers whose sender and receiver are both the owner.
 They are identified by their memo, i.e., the value of the `splice.lfdecentralizedtrust.org/reason` metadata key, which starts with `cip-XXXX/memo:`.
 Registries that implement time-locked vaults MUST treat every self-transfer with such a memo as a vault request, and MUST reject all other transfers with such a memo.
 
@@ -352,7 +352,7 @@ cip-XXXX/memo:vault-status=releasing&vault-release-time=<release time>&vault-rel
 A releasing vault keeps the release delay and watchtowers of the vault it was released from.
 They are part of the [vault key](#automatic-vault-merging), so that a cancelled release can be merged back into the locked vault it came from.
 
-*Example:* A locked vault of 2M CC with a release delay of 72 hours and watchtower `W` is displayed as:
+**Example:** A locked vault of 2M CC with a release delay of 72 hours and watchtower `W` is displayed as:
 
 * sender: `A`
 * receiver: `A`
@@ -410,7 +410,7 @@ cip-XXXX/memo:request=create-vault&vault-release-delay-hours=<release delay>&vau
 | `vault-release-delay-hours` | The release delay in hours. It must be positive and at most the maximum release delay.     |
 | `vault-watchtowers`         | Optional. The watchtowers of the vault. Registries sort the list and remove duplicates.   |
 
-*Example:* `A` creates a 2M CC vault with a release delay of 72 hours and watchtower `W` using this transfer:
+**Example:** `A` creates a 2M CC vault with a release delay of 72 hours and watchtower `W` using this transfer:
 
 * sender: `A`
 * receiver: `A`
@@ -435,7 +435,7 @@ cip-XXXX/memo:request=request-release&release-amount=<amount>&release-time=<time
 The easiest way to build the memo is to copy the memo of the locked vault,
 and to insert `request=request-release&release-amount=<amount>&release-time=<time>&` directly after the prefix.
 
-*Example:* `A` requests the release of 500k CC from the vault above, with release time `2030-01-04T00:00:00Z`:
+**Example:** `A` requests the release of 500k CC from the vault above, with release time `2030-01-04T00:00:00Z`:
 
 * sender: `A`
 * receiver: `A`
@@ -529,10 +529,10 @@ Deployed Bitcoin wallets such as [Liana](https://github.com/wizardsardine/liana)
 
 A Bitcoin vault works as follows:
 
-1. Spending from the vault first requires a *trigger* transaction, authorized by a hot *trigger key*.
+1. Spending from the vault first requires a **trigger** transaction, authorized by a hot **trigger key**.
    The trigger commits to the final destination, which can only be paid after a timelock.
-2. Before the timelock ends, a *recovery* transaction can sweep the funds to a *recovery destination* fixed when the vault was created.
-   Recovery can be authorized by a watchtower's *recovery-authorization key*, which can only send funds to the recovery destination.
+2. Before the timelock ends, a **recovery** transaction can sweep the funds to a **recovery destination** fixed when the vault was created.
+   Recovery can be authorized by a watchtower's **recovery-authorization key**, which can only send funds to the recovery destination.
 3. The recovery destination is cold storage, whose key is never online.
 
 The recovery destination is needed in Bitcoin because a key *is* the identity there.
