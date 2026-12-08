@@ -635,7 +635,7 @@ They do so at the registry level, so that they work for all parties and any wall
 
 # Reference Implementation
 
-To be provided in the [Splice repository](https://github.com/canton-network/splice).
+The reference implementation is being developed in the draft pull request [canton-network/splice#9017](https://github.com/canton-network/splice/pull/9017) on the [Splice repository](https://github.com/canton-network/splice).
 
 # Copyright
 
