@@ -88,7 +88,7 @@ The release delay gives the owner and its watchtowers the time to detect the req
 Note that while the attacker holds the key, they can sign any transaction as the owner,
 including transactions that create contracts that carry the owner's authority beyond the key rotation.
 After a key compromise, owners MUST therefore cancel all releases requested during the compromise
-and review the contracts created with their authority before;
+and review the contracts created with their authority during the compromise;
 see [Residual Risks](#residual-risks).
 
 Vaults protect against stolen signing keys only under these preconditions:
@@ -160,7 +160,7 @@ Registries MAY archive releasing vaults after their release time to reclaim stor
 #### Cancelling a Release
 
 Before the release time, the owner or any of the vault's watchtowers can cancel a releasing vault.
-The registry then relocks its funds without expiry, and merges them back into a locked vault with the same key (if one exists).
+The registry then relocks its funds without expiry, and merges them back into a locked vault with the same [vault key](#automatic-vault-merging) (if one exists).
 Cancelling always cancels the whole releasing vault.
 If an attacker splits a vault into many partial releases, the watchtower can cancel all of them in a single transaction.
 
@@ -235,11 +235,10 @@ Vaults and vault requests are represented as *self-transfers* of the owner, i.e.
 They are identified by their memo, which starts with `cip-XXXX/memo:`.
 Registries that implement time-locked vaults MUST treat every self-transfer with such a memo as a vault request, and MUST reject all other transfers with such a memo.
 
-Vault parameters and requests are encoded both in the transfer's memo:
+Vault parameters and requests are encoded in the transfer's memo, as that is what wallets let users enter and display:
 
 * The memo (the value of the `splice.lfdecentralizedtrust.org/reason` metadata key) starts with `cip-XXXX/memo:`,
-  followed by the same key-value pairs as in the metadata, without the prefix, written as `key=value` and separated by `&`.
-  Requests MUST be given as a memo, as that is what wallets let users enter.
+  followed by key-value pairs written as `key=value` and separated by `&`.
 * Durations are given in microseconds, and times in microseconds since the Unix epoch, so that they round-trip exactly
   when copied from a displayed vault into a request.
 * Watchtowers are given as a JSON list of party ids, e.g., `["W1","W2"]`.
