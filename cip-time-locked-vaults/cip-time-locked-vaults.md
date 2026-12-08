@@ -30,7 +30,8 @@ This CIP specifies an extension for token standard registries to support **time-
 Other token standard registries are encouraged to implement this extension to provide extra defence-in-depth for their asset owners.
 
 Time-locked vaults work as follows:
-the owner locks funds in a vault and chooses a **release delay** when creating it.
+the owner locks funds in a vault and chooses a **release delay** when creating it,
+up to a **maximum release delay** that the registry sets per instrument, e.g., 30 days for CC.
 When the owner later requests that funds be released, the funds only become available after the release delay.
 During the delay, the owner or a **watchtower** chosen by the owner can cancel the release, and the funds stay in the vault.
 An attacker who steals the signing key of the owner party thus cannot move vaulted funds immediately.
@@ -147,7 +148,8 @@ The lower bound enforces the delay, despite Daml code not having access to the e
 The upper bound protects against fat-finger mistakes.
 
 The registry then splits off the released amount into a *releasing vault*.
-For a partial release, both the remaining locked vault and the releasing vault MUST hold at least the minimum vault amount.
+For a partial release, the remaining locked vault MUST hold at least the [minimum vault amount](#registry-bounds),
+and the releasing vault MUST hold at least the [minimum release amount](#registry-bounds).
 
 #### Release
 
@@ -208,19 +210,27 @@ Every registry that supports vaults sets, per instrument:
 
 * **Maximum release delay**: an upper bound on the release delay of newly created vaults.
   It bounds the time from a release request to the funds becoming available, unless the release is cancelled by the owner or one of the watchtowers they chose.
-* **Minimum vault amount**: a lower bound on the amount of every vault created by an action that results in additional vaults.
+  It protects owners from locking funds for longer than the registry considers reasonable for its instrument, e.g., by a typo in the release delay.
+* **Minimum vault amount**: a lower bound on the amount of locked vaults.
+  Locked vaults can live forever and consume storage on the registry's nodes for all that time.
+  The minimum avoids "dust" vaults whose management overhead exceeds their value.
+* **Minimum release amount**: a lower bound on the amount of releasing vaults.
+  Releasing vaults are short-lived, as registries archive them after their release time, and every release request costs its submitter traffic.
+  The minimum release amount can thus be much lower than the minimum vault amount; it prevents splitting a vault into dust releases,
+  which would burden watchtowers with many cancellations.
 
-The minimum vault amount is enforced when creating a vault and on both resulting vaults of a partial release.
-Actions that consume at least one vault and result in a single vault are allowed to produce vaults below the minimum.
+The minimum vault amount is enforced when creating a vault and on the remaining locked vault of a partial release.
+The minimum release amount is enforced on the releasing vault of a partial release.
+Actions that consume at least one vault and result in a single vault are allowed to produce vaults below these minimums.
 For example, it is always possible to release the whole amount, to cancel a release, or to top up a vault via merging,
-even if the registry raised its minimum vault amount after the vault was created.
+even if the registry raised its minimums after the vault was created.
 
 Registries MAY change their bounds at any time.
 Changes only apply to subsequent actions:
 the release delay of existing vaults stays as chosen when they were created.
 Thus, after the registry lowers its maximum release delay, owners can still release funds from existing vaults within the maximum that applied when the vault was created.
 
-Registries enforce their bounds on-ledger, and SHOULD document their current values for wallet providers and vault owners.
+Registries enforce their bounds on-ledger, and publish their current values per instrument via the [token metadata API](#discovery).
 
 ## Token Standard Interface
 
@@ -228,6 +238,24 @@ Registries expose vaults through the transfer APIs of the token standard,
 i.e., through the `TransferFactory` and `TransferInstruction` interfaces of `TransferInstructionV1` and `TransferInstructionV2`.
 Wallets that support two-step transfers can thus display vaults and act on them without changes,
 and apps such as watchtowers integrate by reading and creating transfers.
+
+### Discovery
+
+Registries announce per instrument whether they support vaults, and with which bounds,
+via a new optional `timeLockedVaults` field of the `Instrument` schema of the token metadata API (`splice-api-token-metadata-v1`) of CIP-0056:
+
+```json
+"timeLockedVaults": {
+  "maxReleaseDelayHours": "720",
+  "minVaultAmount": "10000",
+  "minReleaseAmount": "1"
+}
+```
+
+All values are decimal numbers encoded as strings, like the `totalSupply` of an instrument.
+The presence of the field signals that the instrument supports vaults.
+Wallets SHOULD only offer vaults for instruments that have this field, and SHOULD use its values to validate vault requests before submitting them.
+The field is backwards compatible: existing clients ignore it.
 
 ### Self-Transfers with a Vault Memo
 
@@ -427,10 +455,15 @@ The Amulet registry implements vaults for CC as follows.
 
 ### New Network Configuration Parameters
 
-The `AmuletConfig` gets an optional vault configuration with these parameters, which can be changed by SV voting:
+The `AmuletConfig` gets a vault configuration with these parameters, which can be changed by SV voting:
 
-* `vaultMaximumReleaseDelay`: default 30 days.
+* `vaultMaximumReleaseDelay`: default 30 days (720 hours).
 * `vaultMinimumAmount`: default 10,000 CC.
+* `vaultMinimumReleaseAmount`: default 1 CC.
+
+Vaults are available as soon as the SVs upgrade to the Splice version implementing this CIP.
+As Daml upgrades require new fields to be optional, the configuration is an optional field of `AmuletConfig`, and the defaults apply while it is not set.
+The Scan app serves the current values in the `timeLockedVaults` field of CC's instrument metadata.
 
 ### Implementation Approach
 
@@ -442,6 +475,9 @@ The implementation reuses the building blocks of the [`GovernanceLock` implement
 * The Amulet `TransferFactory` handles self-transfers with a vault memo as vault requests.
   It already rejects ordinary transfers whose memo starts with a `cip-<number>/memo:` prefix, so vault requests cannot be confused with ordinary self-transfers.
 * SV automation archives releasing vaults after their release time, analogous to the archival of fully vested governance locks.
+
+Explorers that read the `/v2/updates` stream and the active contract set of the Scan API do not get interface views.
+They read vaults from the new vault template directly.
 
 # Rationale
 
@@ -570,6 +606,10 @@ Note sure about this ^^. Only contracts vetted by the hosting validator nodes ca
   Release delays in decimal hours and times in ISO 8601 are readable, and still round-trip exactly as registries display them in their exact shortest form.
 * **No minimum vault amount:** every vault consumes storage on the registry's nodes.
   A minimum amount prevents dust vaults without restricting legitimate use.
+* **A single minimum for both locked and releasing vaults:** releasing vaults are short-lived and paid for by the traffic of their requester.
+  A separate, lower minimum release amount lets owners release small amounts for daily operations, while still preventing dust releases.
+* **Documenting registry bounds off-ledger only:** wallets need the bounds to validate requests and to decide whether to offer vaults at all.
+  Publishing them via the token metadata API lets wallets support vaults for every registry without registry-specific configuration.
 
 # Reference Implementation
 
