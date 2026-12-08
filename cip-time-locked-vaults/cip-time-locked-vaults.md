@@ -173,8 +173,7 @@ and at most the release delay plus 24 hours in the future.
 The lower bound enforces the delay.
 The upper bound protects against fat-finger mistakes that put the release time too far into the future.
 
-The registry then splits off the released amount into a *releasing vault*,
-which MUST hold at least the [minimum release amount](#registry-bounds).
+The registry then splits off the released amount into a *releasing vault*.
 For a partial release, the remaining locked vault MUST hold at least the [minimum vault amount](#registry-bounds).
 
 #### Release
@@ -192,7 +191,7 @@ The registry then relocks its funds without expiry, and merges them back into a 
 Cancelling always cancels the whole releasing vault.
 If an attacker splits a vault into many partial releases, the watchtower can cancel all of them in a single transaction.
 
-Cancelling is exempt from the minimum vault and release amounts, as it does not create additional vaults.
+Cancelling is exempt from the minimum vault amount, as it does not create additional vaults.
 
 ##### Example: Detecting and Cancelling a Malicious Release
 
@@ -223,11 +222,14 @@ This is intentional: any change to vault parameters that could weaken the protec
 
 #### Automatic Vault Merging
 
-Vaults are identified by their *vault key*.
-The key consists of the registry admin, the owner, the instrument, the release delay, the sorted and deduplicatd list of watchtowers, and the vault state (locked, or releasing with its release time).
-When a new vault is created with the same key as an existing locked vault, the registry SHOULD merge its amount into the existing vault.
+The protection of a vault does not depend on its amount, apart from the [minimum vault amount](#registry-bounds).
+Merging vaults is thus a technical detail that keeps the number of vault contracts, and of vaults that wallets display, small.
 
-Merging is best effort, as concurrent creations can result in separate vaults with the same key.
+Vaults are identified by their *vault key*.
+The key consists of the registry admin, the owner, the instrument, the release delay, the sorted and deduplicated list of watchtowers, and the vault state (locked, or releasing with its release time).
+When an action results in a locked vault with the same key as an existing locked vault, the registry SHOULD merge the two.
+
+Merging is best effort, as concurrent actions can result in separate vaults with the same key.
 Registries MAY bound the number of vaults merged in a single transaction.
 
 ### Registry Bounds
@@ -240,18 +242,11 @@ Every registry that supports vaults sets, per instrument:
 * **Minimum vault amount**: a lower bound on the amount of locked vaults.
   Locked vaults can live forever and consume storage on the registry's nodes for all that time.
   The minimum avoids "dust" vaults whose management overhead exceeds their value.
-* **Minimum release amount**: a lower bound on the amount of releasing vaults.
-  Releasing vaults are short-lived, as registries archive them after their release time, and every release request costs its submitter traffic.
-  The minimum release amount can thus be lower than the minimum vault amount; it prevents splitting a vault into dust releases,
-  which would burden watchtowers with many cancellations.
 
-These minimum amounts are enforced as follows:
-
-- The minimum vault amount is enforced when creating a vault and on the remaining locked vault of a partial release.
-- The minimum release amount is enforced on every the releasing vault of a partial release.
-- Actions that consume at least one vault and result in a single vault are allowed to produce vaults below these minimums.
-  For example, it is always possible to release the whole amount, to cancel a release, or to top up a vault via merging,
-  even if the registry raised its minimums after the vault was created.
+The minimum vault amount is enforced when creating a vault and on the remaining locked vault of a partial release.
+Actions that consume at least one vault and result in a single vault are allowed to produce vaults below the minimum.
+For example, it is always possible to release the whole amount or to cancel a release,
+even if the registry raised its minimum vault amount after the vault was created.
 
 Registries MAY change their bounds at any time.
 Changes only apply to subsequent actions:
@@ -275,8 +270,7 @@ via a new optional `timeLockedVaults` field of the `Instrument` schema of the to
 ```json
 "timeLockedVaults": {
   "maxReleaseDelayHours": "720",
-  "minVaultAmount": "10000",
-  "minReleaseAmount": "1"
+  "minVaultAmount": "10000"
 }
 ```
 
@@ -303,14 +297,14 @@ Values use these formats:
 
 | Value         | Format                                                                 | Example                  |
 |---------------|------------------------------------------------------------------------|--------------------------|
-| Amount        | A plain decimal number, without commas, spaces, or units               | `500000.0`                 |
-| Release delay | A plain decimal number of hours                                        | `72.0`, `0.5`              |
-| Time          | ISO 8601 in UTC, ending in `Z`                                         | `2030-01-04T00:00:00Z`   |
-| Watchtowers   | A JSON list of full party ids                                          | `["W1::1220…","W2::1220…"]` |
+| Amount        | A decimal number with at least one digit after the decimal point, without commas, spaces, or units | `500000.0`        |
+| Release delay | A decimal number of hours with at least one digit after the decimal point                          | `72.0`, `0.5`     |
+| Time          | ISO 8601 in UTC, ending in `Z`                                                                      | `2030-01-04T00:00:00Z` |
+| Watchtowers   | A JSON list of full party ids, sorted and without duplicates                                         | `["W1::1220…","W2::1220…"]` |
 
-Registries display release delays and times in the shortest form that represents them exactly,
+Decimal numbers always have at least one digit after the decimal point, so that they are not mistaken for integers.
+Registries display release delays and times in the shortest form that represents them exactly and follows these formats,
 so that values copied from a displayed vault into a request identify that vault.
-Decimals always have at least one decimal `0` to distinguish them from Int values.
 The key `vault-watchtowers` is omitted for vaults without watchtowers.
 
 ### Holdings
@@ -352,7 +346,7 @@ They are part of the [vault key](#automatic-vault-merging), so that a cancelled 
 * sender: `A`
 * receiver: `A`
 * amount: 2000000 CC
-* memo: `cip-XXXX/memo:vault-status=locked&vault-release-delay-hours=72&vault-watchtowers=["W"]`
+* memo: `cip-XXXX/memo:vault-status=locked&vault-release-delay-hours=72.0&vault-watchtowers=["W"]`
 
 #### Choices and Status
 
@@ -380,7 +374,7 @@ Such attempts fail without effect.
 
 Vault requests are made by calling `TransferFactory_Transfer` with a self-transfer whose memo gives the request and its parameters.
 The `executeBefore` of a request is an ordinary deadline for the request, as for any other transfer.
-Requests that do not lock additional funds ignore the transfer amount and return any input holdings unchanged.
+Release requests ignore the transfer amount and return any input holdings unchanged.
 Wallets SHOULD allow the amount `0` and not select input holdings in that case.
 
 The result of a request is the resulting vault, as a pending transfer instruction.
@@ -388,8 +382,6 @@ The result of a request is the resulting vault, as a pending transfer instructio
 | Action               | Who sends it               | Amount             | How                                                       |
 |----------------------|----------------------------|--------------------|-----------------------------------------------------------|
 | Create a vault       | Owner                      | The amount to lock | [Vault creation request](#vault-creation-request)        |
-| Top up a vault       | Owner                      | The amount to add  | [Vault creation request](#vault-creation-request) with the parameters of the existing vault |
-| Merge vaults         | Owner                      | `0`                | [Vault creation request](#vault-creation-request) with the parameters of the existing vaults |
 | Request a release    | Owner                      | `0`                | [Release request](#release-request)                       |
 | Cancel a release     | Owner or a watchtower      | n/a                | [Reject the releasing vault](#release-cancellation)       |
 
@@ -405,18 +397,14 @@ cip-XXXX/memo:request=create-vault&vault-release-delay-hours=<release delay>&vau
 |-----------------------------|--------------------------------------------------------------------------------------------|
 | `request`                   | `create-vault`                                                                             |
 | `vault-release-delay-hours` | The release delay in hours. It must be positive and at most the maximum release delay.     |
-| `vault-watchtowers`         | Optional. The watchtowers of the vault.                                                    |
-
-A creation request with the same parameters as an existing locked vault tops it up, as the new vault is [merged](#automatic-vault-merging) into the existing one.
-A creation request with amount `0` creates no new vault, and only merges existing locked vaults with the given parameters.
-It fails if no such vault exists.
+| `vault-watchtowers`         | Optional. The watchtowers of the vault. Registries sort the list and remove duplicates.   |
 
 *Example:* `A` creates a 2M CC vault with a release delay of 72 hours and watchtower `W` using this transfer:
 
 * sender: `A`
 * receiver: `A`
 * amount: 2000000 CC
-* memo: `cip-XXXX/memo:request=create-vault&vault-release-delay-hours=72&vault-watchtowers=["W"]`
+* memo: `cip-XXXX/memo:request=create-vault&vault-release-delay-hours=72.0&vault-watchtowers=["W"]`
 
 #### Release Request
 
@@ -441,7 +429,7 @@ and to insert `request=request-release&release-amount=<amount>&release-time=<tim
 * sender: `A`
 * receiver: `A`
 * amount: 0 CC
-* memo: `cip-XXXX/memo:request=request-release&release-amount=500000&release-time=2030-01-04T00:00:00Z&vault-status=locked&vault-release-delay-hours=72&vault-watchtowers=["W"]`
+* memo: `cip-XXXX/memo:request=request-release&release-amount=500000.0&release-time=2030-01-04T00:00:00Z&vault-status=locked&vault-release-delay-hours=72.0&vault-watchtowers=["W"]`
 
 The registry must process the request between `2029-12-31T00:00:00Z` and `2030-01-01T00:00:00Z`.
 The result is a releasing vault that is displayed as:
@@ -449,7 +437,7 @@ The result is a releasing vault that is displayed as:
 * sender: `A`
 * receiver: `A`
 * amount: 500000 CC
-* memo: `cip-XXXX/memo:vault-status=releasing&vault-release-time=2030-01-04T00:00:00Z&vault-release-delay-hours=72&vault-watchtowers=["W"]`
+* memo: `cip-XXXX/memo:vault-status=releasing&vault-release-time=2030-01-04T00:00:00Z&vault-release-delay-hours=72.0&vault-watchtowers=["W"]`
 
 ### Release Cancellation
 
@@ -486,7 +474,6 @@ The `AmuletConfig` gets a vault configuration with these parameters, which can b
 
 * `vaultMaximumReleaseDelay`: default 30 days (720 hours).
 * `vaultMinimumAmount`: default 10,000 CC.
-* `vaultMinimumReleaseAmount`: default 1 CC.
 
 Vaults are available as soon as the SVs upgrade to the Splice version implementing this CIP.
 As Daml upgrades require new fields to be optional, the configuration is an optional field of `AmuletConfig`, and the defaults apply while it is not set.
@@ -650,8 +637,9 @@ They do so at the registry level, so that they work for externally signed partie
   Release delays in decimal hours and times in ISO 8601 are readable, and still round-trip exactly as registries display them in their exact shortest form.
 * **No minimum vault amount:** every vault consumes storage on the registry's nodes.
   A minimum amount prevents dust vaults without restricting legitimate use.
-* **A single minimum for both locked and releasing vaults:** releasing vaults are short-lived and paid for by the traffic of their requester.
-  A separate, lower minimum release amount lets owners release small amounts for daily operations, while still preventing dust releases.
+* **A minimum release amount:** this would prevent an attacker from splitting a vault into many dust releases that watchtowers must cancel.
+  However, every release request costs the attacker traffic, and watchtowers can cancel many releases in a single transaction.
+  The protection does not justify an additional bound that registries must configure and wallets must validate.
 * **Documenting registry bounds off-ledger only:** wallets need the bounds to validate requests and to decide whether to offer vaults at all.
   Publishing them via the token metadata API lets wallets support vaults for every registry without registry-specific configuration.
 
