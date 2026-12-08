@@ -242,9 +242,9 @@ Vaults provide this protection only under these preconditions:
 2. **The release delay exceeds the response time.**
    The release delay is longer than the time the owner needs to detect a release, cancel it, and cut off the attacker,
    which for a stolen key includes bringing the namespace key online and rotating the signing key on every synchronizer that hosts the party.
-3. **The attacker cannot silence alerts to watchtowers and owner.**
+3. **The attacker cannot silence notifications to watchtowers and owner.**
    The watchtowers and the owner see every release request, and can alert each other about unexpected ones.
-   The attacker, in particular an insider, can thus control neither the watchtowers, nor the channel through which the owner tells its watchtowers which releases to expect,
+   The attacker, in particular an insider, must neither be able to control the watchtowers, nor the channel through which the owner tells its watchtowers which releases to expect,
    nor the channel through which the watchtowers alert the owner.
    For vaults without watchtowers, the owner alone must detect and cancel unexpected releases in time.
 
@@ -430,8 +430,7 @@ cip-XXXX/memo:request=request-release&release-amount=<amount>&release-time=<time
 | `release-time`   | The release time. It must be at least the release delay in the future when the registry processes the request, and at most the release delay plus 24 hours in the future. |
 | `vault-status`, `vault-release-delay-hours`, `vault-watchtowers` | Copied from the memo of the locked vault.                 |
 
-The registry draws the released amount from the owner's locked vaults with these parameters, merging them as needed,
-as several such vaults can exist when merging did not succeed.
+The registry draws the released amount from the owner's locked vaults with these parameters, merging them as needed.
 
 The easiest way to build the memo is to copy the memo of the locked vault,
 and to insert `request=request-release&release-amount=<amount>&release-time=<time>&` directly after the prefix.
