@@ -10,26 +10,49 @@ License: CC0-1.0
 Requires: CIP-0056
 </pre>
 
+TODO:
+- specify how wallets can discover whether a registry supports vaults
+  - and how they communicate the vault params; one option: extend the metadata API to communicate optional time lock vault params, and have these params also signal that the vaults are supported
+  - make it clear that the limits are per instrument
+- call out max delay in abstract
+- review precondition in threat model: not sure whether parties onboarded in this way are the problem, or whether it is parties that have not added a separate signing key; also not clear why they gain no protection, as using a watchtower allows at least cancellation. That said: definite recovery requires means outside the vault infrastructure specified in this CIP.
+- add a separate lower bound for the release amount, as it's traffic cost guards largely guards against abuse
+- add short sentence to bounds, so they are motivated
+- improve duration specification to make them human-readable and editable. hours for release delay seems like the better option
+- consider why release-delay is required for releasing vaults
+- compare the text here to the governance locks docs in the cf-docs (most recent main) and adapt the description of the interface to the improved version in the docs where helpful; consider doing an intermediate step of listing the differences and deciding which to solve
+- call out that watchtower vetting state must be up to date; and registry and wallet operators are in a good position to offer operating a watchtower service
+- investigat the option of allowing a release to a third-party, i.e., a release transfer
+
 # Abstract
 
-This CIP adds *time-locked vaults* to registries that implement the [CIP-0056](../cip-0056/cip-0056.md) Canton Network Token Standard,
-and specifies their implementation for Canton Coin (CC).
+This CIP specifies an extension for token standard registries to support **time-locked vaults** and requires Canton Coin (CC) to implement it.
+Other token standard registries are encouraged to implement this extension to provide extra defence-in-depth for their asset owners.
 
-A vault is defence in depth for asset owners.
-The owner locks funds in a vault and chooses a *release delay* when creating it.
+Time-locked vaults work as follows:
+the owner locks funds in a vault and chooses a **release delay** when creating it.
 When the owner later requests that funds be released, the funds only become available after the release delay.
-During the delay, the owner or a *watchtower* chosen by the owner can cancel the release, and the funds stay in the vault.
+During the delay, the owner or a **watchtower** chosen by the owner can cancel the release, and the funds stay in the vault.
 An attacker who steals the signing key of the owner party thus cannot move vaulted funds immediately.
 The owner and their watchtowers get time to detect the release request, cancel it, and rotate the party's signing keys.
 
-Registries bound the use of vaults with two parameters:
-
-1. A **maximum release delay**, so that funds cannot be locked forever or for too long.
-2. A **minimum vault amount**, to avoid "dust" vaults whose management overhead exceeds their value.
-
 All interaction with vaults happens through the existing token standard transfer APIs.
 Vaults and vault requests are represented as self-transfers of the owner, whose memos specify the vault parameters and requests.
-Any wallet that supports two-step transfers can thus use vaults without changes.
+Asset owners can thus use any wallet that supports two-step transfers to safeguard their assets in their registry's time-locked vaults.
+
+# Motivation
+
+Stolen signing keys are one of the main causes of lost digital assets.
+On Canton Network, a party whose signing key is stolen today can lose all its liquid holdings in a single transaction.
+Key rotation does not help, because the attacker moves the funds before the theft is noticed.
+
+Time-locked vaults add a second line of defence:
+funds that the owner does not need for daily operations can be held such that moving them always takes a delay that the owner chooses.
+This lets institutions and individuals hold large balances with a security model similar to that of cold storage, while keeping the funds on-ledger and visible in their wallet.
+
+The feature belongs in the token standard, not in a single registry.
+Owners want the same protection for all their assets, and wallets and watchtowers want to integrate with it once.
+Canton Coin is the first registry to implement it.
 
 # Specification
 
@@ -60,12 +83,12 @@ then the party can recover from the theft of a signing key by rotating that key.
 Without vaults, the theft of a signing key leads to immediate loss of funds, as the attacker can transfer them before the key is rotated.
 With vaults, the attacker cannot move vaulted funds directly.
 They can at most request a release, which pays out to the owner party after the release delay.
-The release delay gives the owner the time to detect the request, cancel it, and rotate the compromised key.
+The release delay gives the owner and its watchtowers the time to detect the request, cancel it, and rotate the compromised key.
 
 Note that while the attacker holds the key, they can sign any transaction as the owner,
 including transactions that create contracts that carry the owner's authority beyond the key rotation.
 After a key compromise, owners MUST therefore cancel all releases requested during the compromise
-and review the contracts created with their authority before letting any release complete;
+and review the contracts created with their authority before;
 see [Residual Risks](#residual-risks).
 
 Vaults protect against stolen signing keys only under these preconditions:
@@ -76,7 +99,6 @@ Vaults protect against stolen signing keys only under these preconditions:
    Wallets SHOULD NOT offer vaults to such parties.
 2. The owner's namespace root key is kept offline, or the owner uses a decentralized namespace whose threshold the attacker cannot reach.
 3. The release delay is longer than the time the owner needs to detect a release, cancel it, and bring the namespace key online to rotate the signing key on every synchronizer that hosts the party.
-   Topology changes take effect after the topology change delay, and transactions that the attacker signed before then remain valid.
 
 See the [Rationale](#rationale) for how this relates to Bitcoin vaults and for the residual risks.
 
@@ -116,16 +138,6 @@ Owner `A` holds 2M CC and uses watchtower service `W`.
 `A` tells `W` out of band which releases to expect, e.g., via a confirmation in `W`'s app.
 If `W` sees a release request it was not told to expect, then it cancels the release and alerts `A`.
 
-#### Automatic Vault Merging
-
-Vaults are identified by their *vault key*.
-The key consists of the registry admin, the owner, the instrument, the release delay, the watchtowers, and the vault state (locked, or releasing with its release time).
-When a new vault is created with the same key as an existing locked vault, the registry SHOULD merge its amount into the existing vault.
-This can be used to top up a vault.
-
-Merging is best effort, as concurrent creations can result in separate vaults with the same key.
-Registries MAY bound the number of vaults merged in a single transaction.
-
 #### Requesting a Release
 
 The owner can request the release of the whole vault or of a part of it, and specifies the release time.
@@ -150,7 +162,7 @@ Registries MAY archive releasing vaults after their release time to reclaim stor
 Before the release time, the owner or any of the vault's watchtowers can cancel a releasing vault.
 The registry then relocks its funds without expiry, and merges them back into a locked vault with the same key (if one exists).
 Cancelling always cancels the whole releasing vault.
-If an attacker splits a vault into many partial releases, the watchtower cancels all of them in a single transaction.
+If an attacker splits a vault into many partial releases, the watchtower can cancel all of them in a single transaction.
 
 Cancelling is exempt from the minimum vault amount, as it does not create additional vaults.
 
@@ -181,6 +193,15 @@ The parameters of a vault (release delay and watchtowers) cannot be changed.
 To change them, the owner releases the funds and creates a new vault.
 This is intentional: any change to vault parameters that could weaken the protection must itself go through the release delay.
 
+#### Automatic Vault Merging
+
+Vaults are identified by their *vault key*.
+The key consists of the registry admin, the owner, the instrument, the release delay, the watchtowers, and the vault state (locked, or releasing with its release time).
+When a new vault is created with the same key as an existing locked vault, the registry SHOULD merge its amount into the existing vault.
+
+Merging is best effort, as concurrent creations can result in separate vaults with the same key.
+Registries MAY bound the number of vaults merged in a single transaction.
+
 ### Registry Bounds
 
 Every registry that supports vaults sets, per instrument:
@@ -203,7 +224,7 @@ Registries enforce their bounds on-ledger, and SHOULD document their current val
 
 ## Token Standard Interface
 
-Registries expose vaults exclusively through the transfer APIs of the token standard,
+Registries expose vaults through the transfer APIs of the token standard,
 i.e., through the `TransferFactory` and `TransferInstruction` interfaces of `TransferInstructionV1` and `TransferInstructionV2`.
 Wallets that support two-step transfers can thus display vaults and act on them without changes,
 and apps such as watchtowers integrate by reading and creating transfers.
@@ -212,11 +233,10 @@ and apps such as watchtowers integrate by reading and creating transfers.
 
 Vaults and vault requests are represented as *self-transfers* of the owner, i.e., transfers whose sender and receiver are both the owner.
 They are identified by their memo, which starts with `cip-XXXX/memo:`.
-Registries MUST treat every self-transfer with such a memo as a vault request, and MUST reject all other transfers with such a memo.
+Registries that implement time-locked vaults MUST treat every self-transfer with such a memo as a vault request, and MUST reject all other transfers with such a memo.
 
-Vault parameters and requests are encoded both in the transfer's metadata and in its memo:
+Vault parameters and requests are encoded both in the transfer's memo:
 
-* Metadata keys are prefixed with `cip-XXXX/`.
 * The memo (the value of the `splice.lfdecentralizedtrust.org/reason` metadata key) starts with `cip-XXXX/memo:`,
   followed by the same key-value pairs as in the metadata, without the prefix, written as `key=value` and separated by `&`.
   Requests MUST be given as a memo, as that is what wallets let users enter.
@@ -258,6 +278,8 @@ Releasing vaults have these key-value pairs:
 The accept and withdraw choices of vaults fail.
 The reject choice [cancels a release](#release-cancellation); it fails for locked vaults.
 Wallets that only support `TransferInstructionV1` may offer the owner to accept or withdraw a vault, as the owner is both sender and receiver; these actions fail without effect.
+
+REVIEW: make this ^^ paragraph more clear
 
 *Example:* A locked vault of 2M CC with a release delay of 72 hours is displayed as:
 
@@ -334,10 +356,15 @@ Releases are cancelled by rejecting the releasing vault:
 
 A watchtower that sees several unexpected releases rejects all of them in a single transaction.
 
+REVIEW: ^^ refer to the token-standard-wallet-utils template that can be used for that. Don't require it, but add the pointer.
+
 ### Wallet and Watchtower Guidance
 
 Wallets SHOULD show vaults separately from other pending transfers and from ordinary self-transfers, offer input forms for vault requests, and warn owners against release delays shorter than the time they need to detect a stolen key and rotate it.
+
 Watchtowers SHOULD cancel all releases that the owner did not tell them to expect, and alert the owner about them.
+
+^^ make guidance two staged: watchtower should alert owner, and may also implement automatic cancellation policies.
 
 ## Canton Coin Implementation
 
@@ -350,8 +377,6 @@ The `AmuletConfig` gets an optional vault configuration with these parameters, w
 * `vaultMaximumReleaseDelay`: default 30 days.
 * `vaultMinimumAmount`: default 10,000 CC.
 
-Vaults can be created once SVs have voted to set the vault configuration.
-
 ### Implementation Approach
 
 The implementation reuses the building blocks of the [`GovernanceLock` implementation](https://github.com/canton-network/splice/tree/main/daml/splice-amulet/daml/Splice/GovernanceLock.daml) of CIP-0127:
@@ -363,32 +388,18 @@ The implementation reuses the building blocks of the [`GovernanceLock` implement
   It already rejects ordinary transfers whose memo starts with a `cip-<number>/memo:` prefix, so vault requests cannot be confused with ordinary self-transfers.
 * SV automation archives releasing vaults after their release time, analogous to the archival of fully vested governance locks.
 
-As for governance locks, all locking and unlocking happens through zero-fee transfers.
-
-# Motivation
-
-Stolen signing keys are one of the main causes of lost digital assets.
-On Canton Network, a party whose signing key is stolen today can lose all its liquid holdings in a single transaction.
-Key rotation does not help, because the attacker moves the funds before the theft is noticed.
-
-Time-locked vaults add a second line of defence:
-funds that the owner does not need for daily operations can be held such that moving them always takes a delay that the owner chooses.
-This lets institutions and individuals hold large balances with a security model similar to that of cold storage, while keeping the funds on-ledger and visible in their wallet.
-
-The feature belongs in the token standard, not in a single registry.
-Owners want the same protection for all their assets, and wallets and watchtowers want to integrate with it once.
-Canton Coin is the first instrument to implement it.
-
 # Rationale
 
 We optimized the design for the following priorities:
 
 1. Protect against theft via stolen signing keys, without adding a way for anybody else to take the funds.
-2. Keep vault semantics simple enough for owners to reason about and for any registry to implement.
+2. Keep vault semantics simple for owners to reason about and for any registry to implement.
 3. Allow any wallet that supports two-step transfers to use vaults from day one.
-4. Minimize the delivery cost by reusing the implementation of governance locks.
+4. Minimize the delivery cost by reusing the implementation approach of governance locks.
 
 ## Relation to Bitcoin Vaults
+
+REVIEW: do a bit more background research on how wallets in bitcoin and ethereum support vaults, and what the right BIPs and EIPs are to refer to here. The one below for example seems to be deprecated.
 
 Vaults are a well-studied design in Bitcoin, e.g. [BIP-345 `OP_VAULT`](https://github.com/bitcoin/bips/blob/master/bip-0345.mediawiki).
 A Bitcoin vault works as follows:
@@ -445,6 +456,9 @@ The mapping above has these limits:
    Some contracts may not be archivable by the owner alone.
    In that case the funds should stay in the vault, which is possible because the owner can keep cancelling releases.
    A recovery to a fresh party would avoid this cleanup.
+
+Note sure about this ^^. Only contracts vetted by the hosting validator nodes can be created. So only well-known delegations need to be reviewed.
+
 2. **Compromised namespace key or hosting participant.** If the attacker controls the owner party's namespace key, the owner cannot rotate keys and cannot recover the party.
    The same holds for local parties hosted on a compromised participant, which hold all keys of the party.
    Recovering a party from a compromised hosting participant requires changing its hosting, not just rotating a key.
@@ -495,6 +509,9 @@ The mapping above has these limits:
   However it is difficult to implement under Daml's UTXO semantics, and it is no better than rejecting all the releasing vaults in a single transaction.
 * **A separate request to cancel a release:** rejecting the transfer instruction that represents the releasing vault reuses an action that wallets already support.
 * **A separate memo field for the release time:** reusing the transfer's `executeBefore` field avoids an extra field, and wallets already let users set it.
+
+Question: is this field usage documented?
+
 * **No minimum vault amount:** every vault consumes storage on the registry's nodes.
   A minimum amount prevents dust vaults without restricting legitimate use.
 
