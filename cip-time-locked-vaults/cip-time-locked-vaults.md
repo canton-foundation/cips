@@ -10,6 +10,21 @@ License: CC0-1.0
 Requires: CIP-0056
 </pre>
 
+TODO:
+- align text to polishing changes
+- remove the notion of a top-up as it is not relevant: in contrast to governance locks, the amount locked does not matter apart from the minimum amounts. The merging is thus a technical details that improves the implementation and UX.
+- use separate sections for wallet and watchtower guidance
+  - use a separate paragraph for the recommendation that registries and wallets consider operating a watchtower service, to make it more clear what's recommended
+- reconsider whether release amounts are really necessary. It seems their ROI is not good enough.
+- make watchtowers only observers of the release vaults, as that's the minimum required
+- also adjust the Rationale to the change in the threat model
+- review and compress the residual risks by focusing on the essence and ignoring technical details; split long paragraphs where helpful
+- it seems to me that it's not necessary to focus on external parties for the value, check where we can just refer to parties, and where we need external parties
+- sort the alternatives by importance, e.g., prioritize functional decisions higher than implementation details
+  - consider grouping to make the long list more understandable
+- by default use bold for emphasis. Use italic only when a lower level of emphasis is required.
+
+
 # Abstract
 
 This CIP specifies an extension for token standard registries to support **time-locked vaults** and requires Canton Coin (CC) to implement it.
@@ -155,12 +170,12 @@ If `W` sees a release request it was not told to expect, then it alerts `A` and,
 The owner can request the release of the whole vault or of a part of it, and specifies the release time.
 The release time MUST be at least the release delay in the future,
 and at most the release delay plus 24 hours in the future.
-The lower bound enforces the delay, despite Daml code not having access to the exact ledger time.
-The upper bound protects against fat-finger mistakes.
+The lower bound enforces the delay.
+The upper bound protects against fat-finger mistakes that put the release time too far into the future.
 
-The registry then splits off the released amount into a *releasing vault*.
-For a partial release, the remaining locked vault MUST hold at least the [minimum vault amount](#registry-bounds),
-and the releasing vault MUST hold at least the [minimum release amount](#registry-bounds).
+The registry then splits off the released amount into a *releasing vault*,
+which MUST hold at least the [minimum release amount](#registry-bounds).
+For a partial release, the remaining locked vault MUST hold at least the [minimum vault amount](#registry-bounds).
 
 #### Release
 
@@ -198,7 +213,7 @@ The vault is locked again.
 The attacker can request the release again, and `W` cancels it again.
 Meanwhile `A` uses their offline namespace key to replace the stolen signing key.
 From then on, the attacker can no longer act as `A`.
-`A` then cancels any remaining releases requested during the compromise, reviews the contracts created with their authority during the compromise, and archives any that the attacker could use, before releasing funds again.
+`A` then cancels any remaining releases requested during the compromise, reviews the contracts created with their authority during the compromise, and archives all unexpected ones.
 
 #### Changing Vault Parameters
 
@@ -209,7 +224,7 @@ This is intentional: any change to vault parameters that could weaken the protec
 #### Automatic Vault Merging
 
 Vaults are identified by their *vault key*.
-The key consists of the registry admin, the owner, the instrument, the release delay, the watchtowers, and the vault state (locked, or releasing with its release time).
+The key consists of the registry admin, the owner, the instrument, the release delay, the sorted and deduplicatd list of watchtowers, and the vault state (locked, or releasing with its release time).
 When a new vault is created with the same key as an existing locked vault, the registry SHOULD merge its amount into the existing vault.
 
 Merging is best effort, as concurrent creations can result in separate vaults with the same key.
@@ -227,14 +242,16 @@ Every registry that supports vaults sets, per instrument:
   The minimum avoids "dust" vaults whose management overhead exceeds their value.
 * **Minimum release amount**: a lower bound on the amount of releasing vaults.
   Releasing vaults are short-lived, as registries archive them after their release time, and every release request costs its submitter traffic.
-  The minimum release amount can thus be much lower than the minimum vault amount; it prevents splitting a vault into dust releases,
+  The minimum release amount can thus be lower than the minimum vault amount; it prevents splitting a vault into dust releases,
   which would burden watchtowers with many cancellations.
 
-The minimum vault amount is enforced when creating a vault and on the remaining locked vault of a partial release.
-The minimum release amount is enforced on the releasing vault of a partial release.
-Actions that consume at least one vault and result in a single vault are allowed to produce vaults below these minimums.
-For example, it is always possible to release the whole amount, to cancel a release, or to top up a vault via merging,
-even if the registry raised its minimums after the vault was created.
+These minimum amounts are enforced as follows:
+
+- The minimum vault amount is enforced when creating a vault and on the remaining locked vault of a partial release.
+- The minimum release amount is enforced on every the releasing vault of a partial release.
+- Actions that consume at least one vault and result in a single vault are allowed to produce vaults below these minimums.
+  For example, it is always possible to release the whole amount, to cancel a release, or to top up a vault via merging,
+  even if the registry raised its minimums after the vault was created.
 
 Registries MAY change their bounds at any time.
 Changes only apply to subsequent actions:
@@ -286,13 +303,14 @@ Values use these formats:
 
 | Value         | Format                                                                 | Example                  |
 |---------------|------------------------------------------------------------------------|--------------------------|
-| Amount        | A plain decimal number, without commas, spaces, or units               | `500000`                 |
-| Release delay | A plain decimal number of hours                                        | `72`, `0.5`              |
+| Amount        | A plain decimal number, without commas, spaces, or units               | `500000.0`                 |
+| Release delay | A plain decimal number of hours                                        | `72.0`, `0.5`              |
 | Time          | ISO 8601 in UTC, ending in `Z`                                         | `2030-01-04T00:00:00Z`   |
 | Watchtowers   | A JSON list of full party ids                                          | `["W1::1220…","W2::1220…"]` |
 
 Registries display release delays and times in the shortest form that represents them exactly,
 so that values copied from a displayed vault into a request identify that vault.
+Decimals always have at least one decimal `0` to distinguish them from Int values.
 The key `vault-watchtowers` is omitted for vaults without watchtowers.
 
 ### Holdings
@@ -312,8 +330,7 @@ Wallets thus display it as a pending transfer with:
 * input holdings: the locked holdings backing the vault
 * memo: one of the templates below
 
-The memo of a vault lists the vault's state first, followed by its parameters,
-so that owners can read it without a separate human-readable description.
+The memo of a vault lists the vault's state first, followed by its parameters.
 
 **Memo of a locked vault:**
 
@@ -328,8 +345,7 @@ cip-XXXX/memo:vault-status=releasing&vault-release-time=<release time>&vault-rel
 ```
 
 A releasing vault keeps the release delay and watchtowers of the vault it was released from.
-They are part of the [vault key](#automatic-vault-merging), so that a cancelled release merges back into the locked vault it came from,
-and they tell the owner and watchtowers which vault a release belongs to.
+They are part of the [vault key](#automatic-vault-merging), so that a cancelled release merges back into the locked vault it came from.
 
 *Example:* A locked vault of 2M CC with a release delay of 72 hours and watchtower `W` is displayed as:
 
@@ -351,10 +367,10 @@ The choices of the `TransferInstruction` interfaces have this effect on vaults:
 
 The interface views report:
 
-* `availableActions` (V2): empty for a locked vault, and `TIA_Reject` with `[[owner], [W1], ..., [Wn]]` for a releasing vault with watchtowers `W1` to `Wn`.
 * status (V1): `TransferPendingInternalWorkflow`.
 * `executeBefore`: the maximum time for a locked vault, and the release time for a releasing vault.
 * `expiresAt` (V2): empty for a locked vault, and the release time for a releasing vault.
+* `availableActions` (V2): empty for a locked vault, and `TIA_Reject` with `[[owner], [W1], ..., [Wn]]` for a releasing vault with watchtowers `W1` to `Wn`.
 
 Wallets SHOULD NOT offer to accept or withdraw a vault.
 Wallets that only support `TransferInstructionV1` may still offer these actions to the owner, as the owner is both sender and receiver of the vault.
@@ -437,7 +453,7 @@ The result is a releasing vault that is displayed as:
 
 ### Release Cancellation
 
-Releases are cancelled by rejecting the releasing vault:
+Releases are cancelled by rejecting the transfer instruction representing the releasing vault:
 
 * The owner, as the receiver of the self-transfer, can use the reject choice of either `TransferInstructionV1` or `TransferInstructionV2`.
 * Watchtowers use the reject choice of `TransferInstructionV2` with themselves as the actor.
@@ -497,7 +513,6 @@ We optimized the design for the following priorities:
 1. Protect against theft by anybody who can sign as the owner, e.g., via stolen signing keys, compromised signing access, or insider access, without adding a way for anybody else to take the funds.
 2. Keep vault semantics simple for owners to reason about and for any registry to implement.
 3. Allow any wallet that supports two-step transfers to use vaults from day one.
-4. Minimize the delivery cost by reusing the implementation approach of governance locks.
 
 ## Relation to Bitcoin Vaults
 
