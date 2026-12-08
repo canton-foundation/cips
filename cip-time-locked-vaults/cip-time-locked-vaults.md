@@ -18,14 +18,14 @@ Other token standard registries are encouraged to implement this extension to pr
 Time-locked vaults protect asset owners against attackers who can sign transactions as the owner,
 whether they stole a signing key, gained access to the system that signs for the owner, or are insiders.
 Such an attacker cannot move vaulted funds.
-They can only request a release to the owner, which takes a delay during which the owner and their watchtowers can cancel the release
+They can only request a release to the owner, which takes a delay during which the owner and the **watchtowers** they choose to monitor their vaults can cancel the release
 and cut off the attacker, e.g., by rotating the owner's signing keys.
 
 Time-locked vaults work as follows:
 the owner locks funds in a vault and chooses a **release delay** when creating it,
 up to a **maximum release delay** that the registry sets per instrument, e.g., 30 days for CC.
 When the owner later requests that funds be released, the funds only become available to the owner after the release delay.
-During the delay, the owner or a **watchtower** chosen by the owner can cancel the release, and the funds stay in the vault.
+During the delay, the owner or one of its watchtowers can cancel the release, and the funds stay in the vault.
 
 All interaction with vaults happens through the existing token standard transfer APIs.
 Vaults and vault requests are represented as self-transfers of the owner, whose memos specify the vault parameters and requests.
@@ -287,11 +287,12 @@ via a new optional `timeLockedVaults` field of the `Instrument` schema of the to
 ```
 
 All values are decimal numbers encoded as strings, like the `totalSupply` of an instrument.
+They follow the conventions of the token metadata API, not the [memo formats](#memo-encoding).
 The presence of the field signals that the instrument supports vaults.
 Wallets SHOULD only offer vaults for instruments that have this field, and SHOULD use its values to validate vault requests before submitting them.
 The field is backwards compatible: existing clients ignore it.
 
-### Self-Transfers with a Vault Memo
+### Memo Encoding
 
 Vaults and vault requests are represented as **self-transfers** of the owner, i.e., transfers whose sender and receiver are both the owner.
 They are identified by their memo, i.e., the value of the `splice.lfdecentralizedtrust.org/reason` metadata key, which starts with `cip-XXXX/memo:`.
@@ -312,20 +313,20 @@ Values use these formats:
 | Amount        | A decimal number with at least one digit after the decimal point, without commas, spaces, or units | `500000.0`        |
 | Release delay | A decimal number of hours with at least one digit after the decimal point                          | `72.0`, `0.5`     |
 | Time          | ISO 8601 in UTC, ending in `Z`                                                                      | `2030-01-04T00:00:00Z` |
-| Watchtowers   | A JSON list of full party ids, sorted and without duplicates                                         | `["W1::1220…","W2::1220…"]` |
+| Watchtowers   | A JSON list of full party ids; registries sort it and remove duplicates in vault memos               | `["W1::1220…","W2::1220…"]` |
 
 Decimal numbers always have at least one digit after the decimal point, so that they are not mistaken for integers.
 Registries display release delays and times in the shortest form that represents them exactly and follows these formats,
 so that values copied from a displayed vault into a request identify that vault.
 The key `vault-watchtowers` is omitted for vaults without watchtowers.
 
-### Holdings
+### Vault Holdings
 
 The funds of a vault are held in holdings of the owner that are locked with `holders = [admin]`.
 The lock has no expiry for locked vaults, and `expiresAt = releaseTime` for releasing vaults.
 The lock context is `cip-XXXX vault`.
 
-### Vaults
+### Vault Contracts
 
 Every vault is a contract that implements the `TransferInstruction` interfaces of `TransferInstructionV1` and `TransferInstructionV2`.
 Wallets thus display it as a pending transfer with:
@@ -374,7 +375,7 @@ The choices of the `TransferInstruction` interfaces have this effect on vaults:
 The interface views report:
 
 * status (V1): `TransferPendingInternalWorkflow`.
-* `executeBefore`: the maximum time for a locked vault, and the release time for a releasing vault.
+* `executeBefore`: the maximum Daml time `9999-12-31T23:59:59.999999Z` for a locked vault, and the release time for a releasing vault.
 * `expiresAt` (V2): empty for a locked vault, and the release time for a releasing vault.
 * `availableActions` (V2): empty for a locked vault, and `TIA_Reject` with `[[owner], [W1], ..., [Wn]]` for a releasing vault with watchtowers `W1` to `Wn`.
 
@@ -389,7 +390,7 @@ The `executeBefore` of a request is an ordinary deadline for the request, as for
 Release requests ignore the transfer amount and return any input holdings unchanged.
 Wallets SHOULD allow the amount `0` and not select input holdings in that case.
 
-The result of a request is the resulting vault, as a pending transfer instruction.
+The result of a creation request is the new locked vault, and the result of a release request is the new releasing vault, both as pending transfer instructions.
 
 | Action               | Who sends it               | Amount             | How                                                       |
 |----------------------|----------------------------|--------------------|-----------------------------------------------------------|
@@ -433,6 +434,9 @@ cip-XXXX/memo:request=request-release&release-amount=<amount>&release-time=<time
 | `release-time`   | The release time. It must be at least the release delay in the future when the registry processes the request, and at most the release delay plus 24 hours in the future. |
 | `vault-status`, `vault-release-delay-hours`, `vault-watchtowers` | Copied from the memo of the locked vault.                 |
 
+The registry draws the released amount from the owner's locked vaults with these parameters, merging them as needed,
+as several such vaults can exist, e.g., after a release cancelled by a watchtower.
+
 The easiest way to build the memo is to copy the memo of the locked vault,
 and to insert `request=request-release&release-amount=<amount>&release-time=<time>&` directly after the prefix.
 
@@ -451,7 +455,7 @@ The result is a releasing vault that is displayed as:
 * amount: 500000 CC
 * memo: `cip-XXXX/memo:vault-status=releasing&vault-release-time=2030-01-04T00:00:00Z&vault-release-delay-hours=72.0&vault-watchtowers=["W"]`
 
-### Release Cancellation
+#### Release Cancellation
 
 Releases are cancelled by rejecting the transfer instruction representing the releasing vault:
 
@@ -466,6 +470,7 @@ Using it is not required.
 ### Wallet Guidance
 
 Wallets SHOULD show vaults separately from other pending transfers and from ordinary self-transfers, and offer input forms for vault requests.
+Wallets SHOULD NOT display releasing vaults past their release time as pending, as their funds are then available to the owner.
 Wallets SHOULD validate vault requests against the registry bounds [published by the registry](#discovery) before submitting them.
 Wallets SHOULD warn owners against release delays shorter than the time they need to detect a compromise and cut off the attacker.
 Wallets SHOULD warn owners whose namespace key also signs their transactions that vaults then only freeze stolen funds, and help them set up a separate signing key.
@@ -485,6 +490,7 @@ They already run the required infrastructure, and they are well placed to learn 
 ## Canton Coin Implementation
 
 The Amulet registry implements vaults for CC as follows.
+Vaults become available as soon as the SVs upgrade to the Splice version implementing this CIP, with the default parameters below; no separate vote is needed.
 
 ### New Network Configuration Parameters
 
@@ -493,7 +499,6 @@ The `AmuletConfig` gets a vault configuration with these parameters, which can b
 * `vaultMaximumReleaseDelay`: default 30 days (720 hours).
 * `vaultMinimumAmount`: default 10,000 CC.
 
-Vaults are available as soon as the SVs upgrade to the Splice version implementing this CIP.
 As Daml upgrades require new fields to be optional, the configuration is an optional field of `AmuletConfig`, and the defaults apply while it is not set.
 The Scan app serves the current values in the `timeLockedVaults` field of CC's instrument metadata.
 
@@ -503,7 +508,7 @@ The implementation reuses the building blocks of the [`GovernanceLock` implement
 
 * Vaults are a new template that is signed by the DSO party and the owner, and that holds a `LockedAmulet` locked for the DSO party.
   Releasing vaults have the watchtowers as observers; locked vaults do not.
-  Like governance locks, it uses the contract key consisting of all vault parameters to find and merge vaults with the same key, merging at most 20 vaults per transaction.
+  Like governance locks, it identifies vaults by a key consisting of all vault parameters, which it uses to fetch and merge vaults with the same key, at most 20 per transaction.
 * Releasing splits the `LockedAmulet` into a locked part and a part whose lock expires at the release time, analogous to how unlocking a governance lock creates a vesting lock.
 * The Amulet `TransferFactory` handles self-transfers with a vault memo as vault requests.
   It already rejects ordinary transfers whose memo starts with a `cip-<number>/memo:` prefix, so vault requests cannot be confused with ordinary self-transfers.
@@ -516,18 +521,15 @@ They read vaults from the new vault template directly.
 
 We optimized the design for the following priorities:
 
-1. Protect against theft by anybody who can sign as the owner, e.g., via stolen signing keys, compromised signing access, or insider access, without adding a way for anybody else to take the funds.
+1. Protect against theft by anybody who can sign as the owner, without adding a way for anybody else to take the funds.
 2. Keep vault semantics simple for owners to reason about and for any registry to implement.
 3. Allow any wallet that supports two-step transfers to use vaults from day one.
 
 ## Relation to Bitcoin Vaults
 
-Vaults are a well-studied design in Bitcoin.
-They were introduced by [Möser, Eyal, and Sirer (2016)](https://maltemoeser.de/paper/covenants.pdf) as an application of covenants.
-[Revault](https://arxiv.org/abs/2005.11776) implements them on today's Bitcoin using presigned transactions, with watchtowers that broadcast a cancel transaction during the delay.
-Native support was proposed in [BIP-345 `OP_VAULT`](https://github.com/bitcoin/bips/blob/master/bip-0345.mediawiki), which was withdrawn in 2025 in favor of the more general covenant opcode
-[BIP-443 `OP_CHECKCONTRACTVERIFY`](https://github.com/bitcoin/bips/blob/master/bip-0443.mediawiki), which is still a draft.
-Deployed Bitcoin wallets such as [Liana](https://github.com/wizardsardine/liana) instead offer timelocked recovery paths, which protect against key loss rather than key theft.
+Vaults are a well-studied design in Bitcoin, introduced by [Möser, Eyal, and Sirer (2016)](https://maltemoeser.de/paper/covenants.pdf)
+and implemented with presigned transactions by [Revault](https://arxiv.org/abs/2005.11776).
+Native support was proposed in [BIP-345 `OP_VAULT`](https://github.com/bitcoin/bips/blob/master/bip-0345.mediawiki), since withdrawn in favor of the draft covenant opcode [BIP-443 `OP_CHECKCONTRACTVERIFY`](https://github.com/bitcoin/bips/blob/master/bip-0443.mediawiki).
 
 A Bitcoin vault works as follows:
 
@@ -556,9 +558,8 @@ The roles thus map as follows:
 | destination committed at trigger time  | not needed: releases always pay the owner                                              |
 | no cleanup needed after recovery (fresh identity) | cleanup needed: cancel releases and review contracts created during the compromise (same party) |
 
-Assume the owner meets the [preconditions](#threat-model): the attacker cannot change the party's keys or hosting, and the namespace key is at least as well protected as the cold key of a Bitcoin recovery destination.
+Assume the owner meets the [preconditions](#preconditions): the attacker cannot change the party's keys or hosting, and the namespace key is at least as well protected as the cold key of a Bitcoin recovery destination.
 Then a Canton vault with watchtowers gives the core guarantee of a Bitcoin vault with recovery: an attacker who can sign as the owner cannot take the vaulted funds.
-This holds whether the attacker stole a signing key, gained access to the signing system, or is an insider.
 A malicious watchtower can freeze the funds, but it cannot take them.
 Cancelling and cutting off the attacker keeps the funds with the owner instead of moving them to a separate party.
 This avoids managing a second identity, and holdings stay where wallets and accounting expect them.
@@ -566,8 +567,8 @@ This avoids managing a second identity, and holdings stay where wallets and acco
 The price is that Canton recovery is not terminal the way a Bitcoin sweep is.
 The party survives the compromise, so the owner must clean up what the attacker did with its authority.
 In Bitcoin, the compromised key's identity is simply abandoned.
-We consider this acceptable because the cleanup is needed anyway: after a compromise the owner must also review the effects on their liquid holdings and on other contracts.
-A recovery party protects only the vaulted funds.
+We consider this acceptable because the cleanup is needed anyway: after a compromise the owner must also review the effects on their liquid holdings and on other contracts,
+which a recovery party for the vaulted funds would not protect.
 
 We therefore do not include a recovery party in this CIP.
 A recovery party can be added in a backwards-compatible way, as an optional vault parameter, should a concrete need arise.
@@ -583,7 +584,6 @@ They do so at the registry level, so that they work for all parties and any wall
 
 ## Alternatives Considered
 
-We list the alternatives by group, and within each group by importance.
 
 ### Security Model
 
