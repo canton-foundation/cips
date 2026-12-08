@@ -427,7 +427,7 @@ Using it is not required.
 ### Wallet and Watchtower Guidance
 
 Wallets SHOULD show vaults separately from other pending transfers and from ordinary self-transfers, offer input forms for vault requests, and warn owners against release delays shorter than the time they need to detect a stolen key and rotate it.
-Wallets SHOULD validate vault requests against the [registry bounds](#registry-bounds) before submitting them.
+Wallets SHOULD validate vault requests against the registry bounds [published by the registry](#discovery) before submitting them.
 
 Watchtowers SHOULD alert the owner about every release request.
 They MAY additionally cancel releases automatically according to a policy agreed with the owner,
