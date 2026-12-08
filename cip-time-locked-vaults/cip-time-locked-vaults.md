@@ -158,7 +158,6 @@ The vault is locked again.
 The attacker can request the release again, and `W` cancels it again.
 Meanwhile `A` uses their offline namespace key to replace the stolen signing key.
 From then on, the attacker can no longer act as `A`.
-`A` then handles the other effects of the compromise before releasing funds again.
 
 #### Changing Vault Parameters
 
@@ -224,10 +223,6 @@ Vaults protect against three classes of attacks, which differ in how the attacke
    Vaults separate the ability to *request* releases from the ability to let them complete:
    releases only complete if the watchtowers, operated by other people, do not cancel them.
    The owner revokes the insider's access, or rotates the keys the insider had access to.
-
-In all three cases, the attacker can sign any transaction as the owner while the compromise lasts.
-Vaults only protect the vaulted funds.
-Owners handle the other effects of a compromise as for any compromise, in particular contracts the attacker created with their authority, before letting releases complete.
 
 #### Preconditions
 
@@ -552,19 +547,12 @@ The roles thus map as follows:
 | recovery sweep to cold destination     | cancel the release, then cut off the attacker, e.g., rotate the signing key using the cold namespace key |
 | cold key of the recovery destination   | namespace key of the owner party, kept offline or in a decentralized namespace        |
 | destination committed at trigger time  | not needed: releases always pay the owner                                              |
-| no cleanup needed after recovery (fresh identity) | cleanup needed: cancel releases and review contracts created during the compromise (same party) |
 
 Assume the owner meets the [preconditions](#preconditions): the attacker cannot change the party's keys or hosting, and the namespace key is at least as well protected as the cold key of a Bitcoin recovery destination.
 Then a Canton vault with watchtowers gives the core guarantee of a Bitcoin vault with recovery: an attacker who can sign as the owner cannot take the vaulted funds.
 A malicious watchtower can freeze the funds, but it cannot take them.
 Cancelling and cutting off the attacker keeps the funds with the owner instead of moving them to a separate party.
 This avoids managing a second identity, and holdings stay where wallets and accounting expect them.
-
-The price is that Canton recovery is not terminal the way a Bitcoin sweep is.
-The party survives the compromise, so the owner must clean up what the attacker did with its authority.
-In Bitcoin, the compromised key's identity is simply abandoned.
-We consider this acceptable because the cleanup is needed anyway: after a compromise the owner must also review the effects on their liquid holdings and on other contracts,
-which a recovery party for the vaulted funds would not protect.
 
 We therefore do not include a recovery party in this CIP.
 A recovery party can be added in a backwards-compatible way, as an optional vault parameter, should a concrete need arise.
@@ -585,7 +573,7 @@ They do so at the registry level, so that they work for all parties and any wall
 
 * **Recovery party fixed at vault creation:** a direct copy of the Bitcoin design.
   The watchtowers could sweep a vault into a locked "pending recovery" contract that a recovery party accepts later.
-  This additionally covers compromised namespace keys and hosting participants, and avoids the cleanup of authority stored in contracts.
+  This additionally covers compromised namespace keys and hosting participants.
   However it requires owners to manage a second party, and adds a third vault state with its own requests.
   See [Relation to Bitcoin Vaults](#relation-to-bitcoin-vaults) for why we consider cancel plus key rotation sufficient.
 * **Releasing to a third party:** a release request could name a receiver other than the owner, saving the follow-up transfer.
