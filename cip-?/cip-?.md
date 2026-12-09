@@ -104,7 +104,7 @@ The following actions that require a vote are added to the Daml model and the SV
   - `DsoRules_MigrateToOnLedgerSvRightsOwners`
 
 The SV Rights Owner's party can, without a vote, set the beneficiaries and default beneficiaries of its assignments (`DsoRules_UpdateSvRightsOwnerBeneficiaries`)
-and move the SV Rights Owner to a new party, e.g. to rotate its keys (`DsoRules_UpdateSvRightsOwnerParty`).
+and move the SV Rights Owner to a new party (also possible by the update vote above), e.g. to rotate its keys (`DsoRules_UpdateSvRightsOwnerParty`).
 
 #### Coupon Creation
 SV Reward Coupons continue to be created by each SV Node, now for the SV Rights Owner assignments on that SV Node.
