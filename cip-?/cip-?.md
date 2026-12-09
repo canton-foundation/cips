@@ -55,7 +55,7 @@ This CIP introduces the following changes:
 - Elimination of the off-ledger weight configuration for the purpose of SV rewards.
 - SV Rights Owner onboarding, offboarding, and weight updates via on-ledger governance votes.
 - The weights of any SV Rights Owners can be updated independently and in parallel.
-- An SV Rights Owner can be assigned to several SV Nodes, with at most one assignment per SV Node, and the reward coupons of an assignment can be issued only by its SV Node.
+- An SV Rights Owner can be assigned to several SV Nodes, with at most one assignment per SV Node, and the reward coupons of an assignment can be issued only by the corresponding SV Node.
 - Each SV Rights Owner is managed by a single party, and each of its SV Node assignments has its own beneficiaries.
 - The SV Node Operator now will issue coupons to all recipients according to the on-ledger beneficiary configuration.
 - SV Rights Owners will be able to manage their own beneficiaries without requiring approvals, actions by SV Node Operators, or votes from other SVs.
