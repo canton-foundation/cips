@@ -42,12 +42,11 @@ Profile claims are informational.
 They neither establish legal identity nor prove ownership of an external account or resource.
 Apps SHOULD NOT treat profile claims as verified identity attributes, or map user input such as a recipient name to a party by matching it against profile claims,
 unless they have additional information about the issuer of the credential.
-The only exception is `preferred-name`, which apps display only after verifying it as specified below.
+`preferred-name` is an exception only for display: apps display it after verifying it as specified below.
 
 ### Party Profile Properties
 
 This CIP defines the following properties in its `cip-<nr>` namespace, where `<nr>` is the number assigned to this CIP.
-Properties use kebab-case, e.g., `display-name`, like the properties defined in the Canton Network Credentials Standard.
 Publishers, i.e., self-publishers and other issuers, SHOULD encode the values as specified for each property.
 Credentials covered by the Canton Network Credentials Standard are public,
 so publishers SHOULD publish only values that are meant to be public, in particular for `email`, `phone`, and `mail`.
@@ -60,9 +59,9 @@ For every claim value they render, including values of properties not defined by
 - MUST check that the value conforms to its property's encoding before using it as a URI or a link, e.g., to load an avatar image,
   or to render a website, `mailto:`, `tel:`, or social profile link,
   and MUST NOT present a non-conforming value as a link.
-  Values of properties not defined by this CIP have no encoding here and MUST NOT be presented as links.
+  Values of properties not defined by this CIP MUST NOT be presented as links unless a standard that the app implements defines their encoding.
 
-For `social:*` properties, apps MUST treat a value as conforming for building a link only if it matches `[A-Za-z0-9_][A-Za-z0-9._-]*`,
+For `social:*` properties, apps MUST treat a value as conforming for building a link only if the whole value matches `[A-Za-z0-9_][A-Za-z0-9._-]*`,
 preceded by `in/` or `company/` for `social:linkedin`.
 
 #### `cip-<nr>/display-name`
@@ -91,7 +90,7 @@ Short description of the party for UI display.
 
 #### `cip-<nr>/keywords`
 
-Comma-separated keywords, most significant first.
+Keywords describing the party.
 
 - Publishers SHOULD encode a comma-separated list of Unicode keywords, most significant first, e.g., `defi,wallet` or `defi, wallet`.
 - Apps MAY split the value on commas, trim surrounding whitespace from each keyword, and display only a subset, e.g., the first few keywords.
@@ -109,7 +108,7 @@ Avatar reference for UI rendering as a user profile image.
 
 - Publishers SHOULD encode an `https://` URL or an `ipfs://` URI conforming to RFC 3986.
 - Apps MAY ignore values that are invalid or unsupported URIs.
-- Apps SHOULD load `avatar` images only for the self-published and known-issuer sections, or through a proxy, as loading a URL reveals the viewer's IP address to whoever chose it.
+- Apps SHOULD load `avatar` images directly only for known-issuer sections and for the self-published section of their own user, and otherwise only through a proxy.
 - Apps that load avatars on a server SHOULD NOT load URLs that resolve to internal addresses.
 - Apps MUST render avatars only as images, e.g., an SVG in an `<img>` element rather than inline, so that they cannot run scripts.
 
@@ -117,7 +116,7 @@ Avatar reference for UI rendering as a user profile image.
 
 Website associated with the party.
 
-- Publishers SHOULD encode an absolute `https://` URL conforming to RFC 3986.
+- Publishers SHOULD encode an absolute `https://` URL without userinfo, conforming to RFC 3986.
 - Apps MAY display a non-conforming value as plain text.
 
 #### `cip-<nr>/email`
@@ -125,7 +124,7 @@ Website associated with the party.
 Contact email address.
 
 - Publishers SHOULD encode a value conforming to the RFC 5322 `addr-spec` syntax.
-- Apps MAY render a conforming value as a `mailto:` link.
+- Apps MAY render a conforming value as a `mailto:` link built as specified by RFC 6068.
 
 #### `cip-<nr>/phone`
 
@@ -151,21 +150,21 @@ Physical mailing address.
 Telegram username.
 
 - Publishers SHOULD encode a value conforming to the Telegram username format, without a leading `@`.
-- Apps MAY render the value with a leading `@`.
+- Apps MAY render the value with a leading `@`, and MAY link to `https://t.me/<value>`.
 
 #### `cip-<nr>/social:x`
 
 X (formerly Twitter) username.
 
 - Publishers SHOULD encode a value conforming to the X username format, without a leading `@`.
-- Apps MAY render the value with a leading `@`.
+- Apps MAY render the value with a leading `@`, and MAY link to `https://x.com/<value>`.
 
 #### `cip-<nr>/social:github`
 
 GitHub user or organization name.
 
 - Publishers SHOULD encode a value conforming to the GitHub user or organization name format.
-- Apps MAY link to the corresponding GitHub profile.
+- Apps MAY link to `https://github.com/<value>`.
 
 #### `cip-<nr>/social:linkedin`
 
@@ -188,7 +187,7 @@ Apps retrieve the profile claims of a party `p` from the following sources:
 - **Ledger API**: wallets SHOULD read the profile of their own user from the credentials held by that user, as listed by the user's validator node via the Ledger API.
   This covers all issuers and all registries.
 - **Credential Lookup API**: for any party, apps MAY query `(property, issuer, p, p)` with `effectiveOnly = true`
-  for each property defined by this CIP and each issuer whose section they show:
+  for each property defined by this CIP that they display and each issuer whose section they show:
   `p` itself for the self-published section, and each known issuer, see "Party Profile Display".
   The first returned record is that registry's selected one for that property and issuer.
 - **Network explorers**: the Credential Lookup API can only filter by holder if the issuer is specified, so it cannot efficiently find unknown issuers.
@@ -199,7 +198,8 @@ Apps SHOULD ignore `expiresAt`, which only states when the registry may archive 
 
 Apps SHOULD query the Canton Credential Registry by default,
 and MAY query additional registries according to an explicit application-specific policy.
-The same policy applies to records listed via the Ledger API: apps ignore records whose `admin` is not a registry that their policy admits, as other registries may not require the holder's authorization.
+The same policy applies to records listed via the Ledger API: apps MUST ignore records whose `admin` is not a registry that their policy admits, as other registries may not require the holder's authorization.
+Apps MUST also check that the `admin` of such a record is a signatory of its contract, as listed in its create event.
 Apps SHOULD read the Canton Credential Registry using BFT reads, e.g., through the Scan proxy of their validator node, see "BFT Reads" in the Canton Network Credentials Standard.
 When using records from multiple registries, including those listed via the Ledger API, apps MUST apply a deterministic registry priority order.
 
@@ -225,21 +225,22 @@ Each section contains the selected claims of one issuer about the party.
 The sections MUST be ordered as follows:
 
 1. The **self-published** section, if present.
-2. One section per other **known issuer**, i.e., an issuer that the displaying app has explicitly whitelisted,
-   in the app's whitelist order.
+2. One section per other **known issuer**, i.e., an issuer that the displaying app has explicitly allowlisted,
+   in the app's allowlist order.
 3. One section per remaining **unknown issuer** that the app found, if any, in a deterministic order, which SHOULD be by issuer party ID.
 
 An issuer MUST appear in at most one section, and empty sections MUST be omitted.
 
 Within each section, apps MUST render the properties defined by this CIP before other claims.
-They MAY render other claims about the party after them, ordered by property, e.g., properties of later versions of this CIP or of the issuer's own namespace,
+They MAY render, after them and ordered by property, other claims whose `subject` is unset, e.g., properties of later versions of this CIP or of the issuer's own namespace,
 which they can find via the Ledger API or network explorers.
-Apps SHOULD make the issuer of each section visible, and MAY hide unknown-issuer sections by default.
 
 A **compact view**, e.g., a list row, a chip, or a send dialog, MAY show profile claims.
-If it does, it MUST take all of them from a single section: the self-published section if present, otherwise the first known-issuer section in whitelist order.
+If it does, it MUST take all of them from a single section: the first of the self-published and known-issuer sections, in the order above, that contains a property the view is designed to show.
 Compact views MUST NOT use the section of an unknown issuer.
-Compact views MUST NOT show a `display-name` unless they also show the party ID, not only its hint, which the party chooses freely, or a name that resolves to the party, e.g., its preferred name.
+Compact views MUST NOT show claims from the self-published section unless they also show the party ID, not only its hint, or a name that resolves to the party, e.g., its preferred name.
+
+In a full profile view, apps SHOULD label each section with a compact view of its issuer, SHOULD mark unknown-issuer sections as unknown, and MAY hide unknown-issuer sections by default.
 
 ## Motivation
 
@@ -259,11 +260,26 @@ and app providers can start publishing metadata about the parties they interact 
 Profiles are displayed as one section per issuer rather than as a single merged profile.
 This keeps the provenance of every claim visible, so that a claim made by an unknown issuer cannot pass for one made by the party itself or by a known issuer.
 It also lets app providers publish metadata under the properties defined by this CIP independently of each other,
-and lets apps adopt such issuers one by one via their whitelist.
+and lets apps adopt such issuers one by one via their allowlist.
 
 Which issuers to trust differs between apps.
 This CIP therefore leaves it to apps to decide which issuers they treat as known, which additional registries they query and how they prioritize them,
 and whether they show the sections of unknown issuers by default.
+
+### Display Rules Against Impersonation
+
+Compact views show a party in little space, e.g., in a send dialog, where mistaking one party for another costs money.
+Any party can self-publish any display name or avatar, and it chooses the hint of its party ID freely,
+so compact views show self-published claims only next to what the party cannot copy: its party ID or a name that resolves back to it.
+Claims of known issuers are trusted by the app's choice, and claims of unknown issuers are not shown in compact views.
+Sections are labelled with their issuer as a compact view for the same reason.
+
+Loading an avatar URL reveals the viewer's IP address to whoever chose the URL,
+so apps load directly only URLs chosen by known issuers or by their own user.
+
+The view of the `Credential` interface is computed by the template that implements it,
+so a record listed via the Ledger API can state any `admin`.
+Only the signatories of its contract show which registry created it.
 
 ### Namespaced Properties
 
@@ -343,8 +359,6 @@ Its self-published credential, for which issuer = holder = `<console-wallet-part
 | `cip-<nr>/social:telegram` | `ConsoleWallet` |
 | `cip-<nr>/social:x` | `ConsoleWallet` |
 
-Publishers encode the handles without the leading `@`, and apps may render them as `@ConsoleWallet`.
-
 ### Example 2: Console Wallet User
 
 Alice, a Console Wallet user with the party `<alice-party>`, self-publishes the following claims:
@@ -365,7 +379,7 @@ with a contact email address that she agreed to make public:
 The CC View explorer treats Console Wallet as a known issuer.
 Its profile page for Alice therefore shows two sections: first Alice's self-published claims, then the claims of Console Wallet.
 A send dialog, which is a compact view, shows only Alice's self-published claims,
-e.g., her preferred name if it resolves back to her.
+e.g., her display name and avatar next to her preferred name, or next to `<alice-party>` if the preferred name does not resolve back to her.
 
 ### Example 3: Impersonation Attempt
 
