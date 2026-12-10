@@ -1,0 +1,123 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Package Metadata",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "pattern": "^1\\.[0-9]+$"
+    },
+    "package_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "package_name": {
+      "type": "string"
+    },
+    "package_version": {
+      "type": "string"
+    },
+    "release_date": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "description": {
+      "type": "string"
+    },
+    "publisher": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "email": {
+          "type": "string",
+          "format": "email"
+        },
+        "organization": {
+          "type": "string"
+        },
+        "domain": {
+          "type": "string"
+        },
+        "key_id": {
+          "type": "string",
+          "pattern": "^SHA256:[A-Za-z0-9+/]{43}$"
+        },
+        "repository_url": {
+          "type": "string",
+          "format": "uri"
+        }
+      },
+      "required": [
+        "name",
+        "organization",
+        "repository_url",
+        "key_id"
+      ],
+      "additionalProperties": false
+    },
+    "dar_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "dependencies": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "package_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "package_name": {
+            "type": "string"
+          },
+          "package_version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "package_name",
+          "package_version",
+          "package_id"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "contact": {
+      "type": "object",
+      "properties": {
+        "security_email": {
+          "type": "string",
+          "format": "email"
+        },
+        "support_url": {
+          "type": "string",
+          "format": "uri"
+        }
+      },
+      "required": [
+        "security_email",
+        "support_url"
+      ],
+      "additionalProperties": false
+    },
+    "extensions": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object"
+      }
+    }
+  },
+  "required": [
+    "schema_version",
+    "package_name",
+    "package_version",
+    "package_id",
+    "dar_sha256",
+    "publisher",
+    "contact"
+  ],
+  "additionalProperties": false
+}

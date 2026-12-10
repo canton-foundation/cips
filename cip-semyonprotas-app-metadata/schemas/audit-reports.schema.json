@@ -1,0 +1,86 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Audit Reports Summary",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "pattern": "^1\\.[0-9]+$"
+    },
+    "package_name": {
+      "type": "string"
+    },
+    "package_version": {
+      "type": "string"
+    },
+    "package_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "dar_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "audit_results": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "auditor_name": {
+            "type": "string"
+          },
+          "attestation_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "audit_type": {
+            "type": "string",
+            "enum": [
+              "full",
+              "delta"
+            ]
+          },
+          "audit_completion_date": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "attestation_url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "passed",
+              "conditionally_passed",
+              "failed"
+            ]
+          }
+        },
+        "required": [
+          "auditor_name",
+          "attestation_id",
+          "audit_type",
+          "audit_completion_date",
+          "attestation_url"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "extensions": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object"
+      }
+    }
+  },
+  "required": [
+    "schema_version",
+    "package_name",
+    "package_version",
+    "package_id",
+    "dar_sha256",
+    "audit_results"
+  ],
+  "additionalProperties": false
+}
