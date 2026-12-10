@@ -1,0 +1,17 @@
+{
+  "schema_version": "1.0",
+  "package_name": "splice-dso-governance",
+  "package_version": "0.1.22",
+  "package_id": "5c28530209b9ab37c5f187132cd826709bb18b0efe28411488ab750870414738",
+  "dar_sha256": "c616c792b429c369a3bef8c6eb8285b6d44d98157ac21f9d343c5a9767010155",
+  "publisher": {
+    "name": "Example App Provider",
+    "organization": "Example App Provider Ltd",
+    "key_id": "SHA256:93f//PEJ6/3yZ32EPfLafJZM3gzEAHI1Fge36DH8NKE",
+    "repository_url": "https://github.com/app-provider/packages"
+  },
+  "contact": {
+    "security_email": "security@app-provider.example.com",
+    "support_url": "https://app-provider.example.com/support"
+  }
+}

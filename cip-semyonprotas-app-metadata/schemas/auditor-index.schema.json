@@ -1,0 +1,125 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Security Auditor Index",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "pattern": "^1\\.[0-9]+$"
+    },
+    "auditor": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "organization": {
+          "type": "string"
+        },
+        "website": {
+          "type": "string",
+          "format": "uri"
+        },
+        "repository_url": {
+          "type": "string",
+          "format": "uri"
+        },
+        "contact_email": {
+          "type": "string",
+          "format": "email"
+        }
+      },
+      "required": [
+        "name",
+        "organization",
+        "repository_url",
+        "contact_email"
+      ],
+      "additionalProperties": false
+    },
+    "recent_audits": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "attestation_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "package_name": {
+            "type": "string"
+          },
+          "package_version": {
+            "type": "string"
+          },
+          "package_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "app_provider": {
+            "type": "string"
+          },
+          "audit_completion_date": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "attestation_url": {
+            "type": "string",
+            "format": "uri"
+          }
+        },
+        "required": [
+          "attestation_id",
+          "package_name",
+          "package_version",
+          "package_id",
+          "audit_completion_date",
+          "attestation_url"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "revoked": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "attestation_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "package_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "revoked_on": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "attestation_id",
+          "package_id",
+          "revoked_on",
+          "reason"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "extensions": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object"
+      }
+    }
+  },
+  "required": [
+    "schema_version",
+    "auditor",
+    "recent_audits"
+  ],
+  "additionalProperties": false
+}

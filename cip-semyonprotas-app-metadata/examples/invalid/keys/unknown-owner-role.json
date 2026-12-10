@@ -1,0 +1,26 @@
+{
+  "schema_version": "1.0",
+  "owner": {
+    "name": "Security Auditor Company",
+    "role": "validator",
+    "domain": "auditor.example.com"
+  },
+  "keys": [
+    {
+      "key_id": "SHA256:clSOgGyD7yWRATTGdbh1yOvTDnV5j4bt16TKxm/kkLA",
+      "public_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIHsILTiiW7dPOmZBJ2vwMVfoyUzZZzY2Kraa5Zm1dmQ",
+      "valid_from": "2026-01-01T00:00:00Z",
+      "valid_until": "2027-01-01T00:00:00Z"
+    },
+    {
+      "key_id": "SHA256:65JnXRyao++cM+1i0s3rCRINqsCIo7qFNpzNy8HwZzw",
+      "public_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIE8UXSkwTg039IA0kMWg6tNyDeScj6ox6iQvc9Vt07cq",
+      "valid_from": "2025-01-01T00:00:00Z",
+      "revoked": {
+        "revoked_on": "2025-12-01T00:00:00Z",
+        "reason": "Key compromised"
+      }
+    }
+  ],
+  "extensions": {}
+}

@@ -1,0 +1,74 @@
+{
+  "schema_version": "1.0",
+  "attestation_id": "2a8488a8-6445-44db-b62e-df8e496d9df5",
+  "auditor": {
+    "name": "Security Auditor Company",
+    "repository_url": "https://github.com/auditor/audit-reports",
+    "key_id": "SHA256:clSOgGyD7yWRATTGdbh1yOvTDnV5j4bt16TKxm/kkLA"
+  },
+  "package": {
+    "package_name": "splice-amulet",
+    "package_version": "0.1.15",
+    "package_id": "67fac2f853bce8dbf0b9817bb5ba7c59f10e8120b7c808696f7010e5f0c8a791",
+    "dar_sha256": "050cee0f799558dfc6a240c86c8b9be0a41c8c7d00644bc9c600485ab15687df",
+    "app_provider": "Example App Provider"
+  },
+  "audit_type": "full",
+  "audit_completion_date": "2026-02-26T00:00:00Z",
+  "scope": [
+    "Splice.Amulet",
+    "Splice.AmuletRules"
+  ],
+  "severity_scale": {
+    "id": "auditor-scale-v1",
+    "levels": [
+      "critical",
+      "high",
+      "medium",
+      "low",
+      "informational"
+    ],
+    "methodology_url": "https://auditor.example.com/methodology"
+  },
+  "findings_summary": [
+    {
+      "severity": "high",
+      "open": 0,
+      "resolved": 2,
+      "accepted_risk": 1
+    },
+    {
+      "severity": "medium",
+      "open": 1,
+      "resolved": 3,
+      "accepted_risk": 0
+    }
+  ],
+  "accepted_risks": [
+    {
+      "finding_id": "F-03",
+      "severity": "high",
+      "description": "The DSO party can change fees without a delay"
+    }
+  ],
+  "privileged_roles": [
+    {
+      "role": "DSO party",
+      "capabilities": [
+        "Can change fee configuration",
+        "Can archive any Amulet rules contract"
+      ]
+    }
+  ],
+  "upgrade_rights": {
+    "upgradable_by": [
+      "DSO party"
+    ],
+    "description": "New versions are activated by a DSO governance vote"
+  },
+  "full_report": {
+    "sha256": "a9568fe1dc033085bdc52bcee1d5d1bc826dab02080b6d6175c6b52e545f7175",
+    "disclosure_policy": "public",
+    "url": "https://auditor.example.com/reports/splice-amulet-0.1.15.pdf"
+  }
+}
