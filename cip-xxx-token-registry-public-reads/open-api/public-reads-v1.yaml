@@ -1,0 +1,1013 @@
+# SPDX-License-Identifier: CC0-1.0
+
+openapi: 3.0.0
+info:
+  title: token registry public reads
+  description: |
+    Implemented by token registries for the purpose of serving, without
+    authentication, the position of one party in one instrument, the net
+    changes of that party's balance per update, and the transfers into and out
+    of that party's accounts.
+
+    Each read is served for an instrument only while the `supportedApis` map of
+    `GET /registry/metadata/v1/instruments/{instrumentId}` contains its key:
+    `cip-XXXX-public-reads-positions-v1`,
+    `cip-XXXX-public-reads-balance-changes-v1`, or
+    `cip-XXXX-public-reads-events-v1`. The value of each key is the minor part
+    of `info.version`.
+
+    The CIP "Token Registry Public Reads" defines the listing rules, how the
+    responses are derived, and the common, privacy, and security rules. Where
+    this definition and that text conflict, the text applies.
+
+    Clients keep times as strings or in a type with microsecond precision.
+  license:
+    name: CC0-1.0
+    url: https://creativecommons.org/publicdomain/zero/1.0/
+  version: 1.0.0
+paths:
+
+  /registry/public-reads/v1/instruments/{instrumentId}/holder:
+    get:
+      operationId: "getHolderPosition"
+      description: |
+        Get the position of one party in one instrument: the sums over the
+        holdings in the selected accounts of the party, and the holdings
+        themselves. Served while the instrument lists the key
+        `cip-XXXX-public-reads-positions-v1`.
+
+        A holding counts only if the instrument admin is among its signatories.
+        Holdings in special accounts are not part of the position. This includes
+        `HoldingV1` views whose `owner` is the stub party
+        `cip-112_no-owner::1220000000000000000000000000000000000000000000000000000000000000abcd`.
+      parameters:
+        - $ref: "#/components/parameters/instrumentId"
+        - $ref: "#/components/parameters/party"
+        - $ref: "#/components/parameters/provider"
+        - $ref: "#/components/parameters/noProvider"
+        - $ref: "#/components/parameters/accountId"
+        - $ref: "#/components/parameters/defaultAccount"
+        - name: lock
+          description: |
+            Restrict the entries in `holdings` by their lock state:
+            * `all`: return all holdings.
+            * `unlocked`: return only holdings whose view has no `lock`.
+            * `locked`: return only holdings whose view has a `lock`, including an expired one.
+
+            This parameter does not change `total`, `unlocked`, and `locked`.
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - "all"
+              - "unlocked"
+              - "locked"
+            default: "all"
+        - $ref: "#/components/parameters/pageSize"
+        - name: pageToken
+          in: query
+          required: false
+          schema:
+            type: string
+          description: |
+            The `nextPageToken` of the previous page: the contract ID of its last holding. The
+            server returns the holdings whose contract ID is greater, compared by Unicode code
+            point. Valid at every server of the registry.
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GetHolderPositionResponse"
+              examples:
+                lockedOnly:
+                  summary: "Alice holds 10 unlocked and 4 locked EXUSD, an instrument on CIP-0112, after sending 5 to Bob; request with lock=locked"
+                  value:
+                    asOf: "2026-11-23T10:15:30.123456Z"
+                    changedAt: "2026-11-23T10:02:11.000001Z"
+                    total: "14.0"
+                    unlocked: "10.0"
+                    locked: "4.0"
+                    holdings:
+                      - contractId: "00a4c1e0f2…"
+                        interfaceId: "#splice-api-token-holding-v2:Splice.Api.Token.HoldingV2:Holding"
+                        createdAt: "2026-11-23T09:58:40Z"
+                        view:
+                          account:
+                            owner: "alice::1220aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                            provider: null
+                            id: ""
+                          instrumentId:
+                            admin: "example-issuer::1220eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+                            id: "EXUSD"
+                          amount: "4.0"
+                          lock:
+                            holders:
+                              - "example-issuer::1220eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+                            expiresAt: "2026-11-24T10:00:00Z"
+                            expiresAfter: null
+                            context: "collateral"
+                          meta:
+                            values: {}
+                legacyV1:
+                  summary: "Alice's position in LEGACY, an instrument on CIP-0056 only; its holdings have only the HoldingV1 view"
+                  value:
+                    asOf: "2026-11-23T10:15:30.123456Z"
+                    changedAt: "2026-11-20T14:02:07.500Z"
+                    total: "7.5"
+                    unlocked: "7.5"
+                    locked: "0.0"
+                    holdings:
+                      - contractId: "00c9d27a51…"
+                        interfaceId: "#splice-api-token-holding-v1:Splice.Api.Token.HoldingV1:Holding"
+                        createdAt: "2026-11-20T14:02:07Z"
+                        view:
+                          owner: "alice::1220aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                          instrumentId:
+                            admin: "example-issuer::1220eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+                            id: "LEGACY"
+                          amount: "7.5"
+                          lock: null
+                          meta:
+                            values: {}
+                relativeLock:
+                  summary: "Dave holds 2 unlocked and 4 locked EXUSD; the locked holding's lock expires one hour after its creation. First of two pages, requested with pageSize=1"
+                  value:
+                    asOf: "2026-11-23T10:15:30.123456Z"
+                    changedAt: "2026-11-23T09:12:03.750Z"
+                    total: "6.0"
+                    unlocked: "2.0"
+                    locked: "4.0"
+                    holdings:
+                      - contractId: "00b81f6d3c…"
+                        interfaceId: "#splice-api-token-holding-v2:Splice.Api.Token.HoldingV2:Holding"
+                        createdAt: "2026-11-23T09:12:03Z"
+                        view:
+                          account:
+                            owner: "dave::1220dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+                            provider: null
+                            id: ""
+                          instrumentId:
+                            admin: "example-issuer::1220eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+                            id: "EXUSD"
+                          amount: "4.0"
+                          lock:
+                            holders:
+                              - "example-issuer::1220eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+                            expiresAt: null
+                            expiresAfter:
+                              microseconds: "3600000000"
+                            context: null
+                          meta:
+                            values: {}
+                    nextPageToken: "00b81f6d3c…"
+                secondPage:
+                  summary: "Second and last page of Dave's position, requested with pageSize=1 and pageToken=00b81f6d3c…; the sums come only on the first page"
+                  value:
+                    asOf: "2026-11-23T10:15:31.004211Z"
+                    changedAt: "2026-11-23T09:12:03.750Z"
+                    holdings:
+                      - contractId: "00e27c90a4…"
+                        interfaceId: "#splice-api-token-holding-v2:Splice.Api.Token.HoldingV2:Holding"
+                        createdAt: "2026-11-23T09:12:03Z"
+                        view:
+                          account:
+                            owner: "dave::1220dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+                            provider: null
+                            id: ""
+                          instrumentId:
+                            admin: "example-issuer::1220eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+                            id: "EXUSD"
+                          amount: "2.0"
+                          lock: null
+                          meta:
+                            values: {}
+                noData:
+                  summary: "Carol has never held EXUSD"
+                  value:
+                    asOf: "2026-11-23T10:15:30.123456Z"
+                    changedAt: null
+                    total: "0.0"
+                    unlocked: "0.0"
+                    locked: "0.0"
+                    holdings: []
+        "400":
+          $ref: "#/components/responses/400"
+        "404":
+          $ref: "#/components/responses/404"
+        "429":
+          $ref: "#/components/responses/429"
+        "500":
+          $ref: "#/components/responses/500"
+        "503":
+          $ref: "#/components/responses/503"
+
+  /registry/public-reads/v1/instruments/{instrumentId}/balance-changes:
+    get:
+      operationId: "listBalanceChanges"
+      description: |
+        List the net changes of the balance of the selected accounts of the
+        party, one per update and account with a non-zero change. Derived from
+        holdings alone, for instruments on CIP-0056 and on CIP-0112. Served
+        while the instrument lists the key
+        `cip-XXXX-public-reads-balance-changes-v1`.
+
+        Ordered by `recordTime` descending, then by `updateId` and by the
+        `provider` and `id` of `account` ascending, compared by
+        Unicode code point with `null` first.
+      parameters:
+        - $ref: "#/components/parameters/instrumentId"
+        - $ref: "#/components/parameters/party"
+        - $ref: "#/components/parameters/provider"
+        - $ref: "#/components/parameters/noProvider"
+        - $ref: "#/components/parameters/accountId"
+        - $ref: "#/components/parameters/defaultAccount"
+        - $ref: "#/components/parameters/pageSize"
+        - $ref: "#/components/parameters/historyPageToken"
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListBalanceChangesResponse"
+              examples:
+                sentAndMinted:
+                  summary: "Alice's balance changes after the registry minted 19 EXUSD to her, she locked 4 (no change), and she sent 5 to Bob"
+                  value:
+                    asOf: "2026-11-23T10:15:30.123456Z"
+                    historyStart: "2026-01-01T00:00:00Z"
+                    changes:
+                      - updateId: "1220f3a9c0…"
+                        recordTime: "2026-11-23T10:02:11.000001Z"
+                        account:
+                          owner: "alice::1220aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                          provider: null
+                          id: ""
+                        delta: "-5.0"
+                      - updateId: "1220a07b3e…"
+                        recordTime: "2026-11-22T08:00:00.000001Z"
+                        account:
+                          owner: "alice::1220aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                          provider: null
+                          id: ""
+                        delta: "19.0"
+                legacyV1:
+                  summary: "Alice's balance changes in LEGACY, an instrument on CIP-0056 only"
+                  value:
+                    asOf: "2026-11-23T10:15:30.123456Z"
+                    historyStart: "2026-01-01T00:00:00Z"
+                    changes:
+                      - updateId: "12207d41b2…"
+                        recordTime: "2026-11-20T14:02:07.500Z"
+                        account:
+                          owner: "alice::1220aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                          provider: null
+                          id: ""
+                        delta: "7.5"
+                noData:
+                  summary: "Carol has never held EXUSD"
+                  value:
+                    asOf: "2026-11-23T10:15:30.123456Z"
+                    historyStart: "2026-01-01T00:00:00Z"
+                    changes: []
+        "400":
+          $ref: "#/components/responses/400"
+        "404":
+          $ref: "#/components/responses/404"
+        "429":
+          $ref: "#/components/responses/429"
+        "500":
+          $ref: "#/components/responses/500"
+        "503":
+          $ref: "#/components/responses/503"
+
+  /registry/public-reads/v1/instruments/{instrumentId}/events:
+    get:
+      operationId: "listHolderEvents"
+      description: |
+        List the transfers that moved an amount of the instrument into or out
+        of the selected accounts of the party, as the instrument admin reported
+        them through the `EventLog_HoldingsChange` choice of the CIP-0112 event
+        log. Served while the instrument lists the key
+        `cip-XXXX-public-reads-events-v1`.
+
+        A `party` equal to the instrument admin is a `bad-request`.
+
+        Ordered by `recordTime` descending, then by `updateId`, `logIndex`, and
+        `sideIndex` ascending.
+      parameters:
+        - $ref: "#/components/parameters/instrumentId"
+        - $ref: "#/components/parameters/party"
+        - $ref: "#/components/parameters/provider"
+        - $ref: "#/components/parameters/noProvider"
+        - $ref: "#/components/parameters/accountId"
+        - $ref: "#/components/parameters/defaultAccount"
+        - $ref: "#/components/parameters/pageSize"
+        - $ref: "#/components/parameters/historyPageToken"
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListHolderEventsResponse"
+              examples:
+                sent:
+                  summary: "First page of Alice's events, requested with pageSize=1: she sent 5 EXUSD to Bob. In this illustration the registry reported Alice's account in its first event log exercise of the update."
+                  value:
+                    asOf: "2026-11-23T10:15:30.123456Z"
+                    historyStart: "2026-01-01T00:00:00Z"
+                    events:
+                      - kind: "transfer"
+                        updateId: "1220f3a9c0…"
+                        logIndex: 0
+                        sideIndex: 0
+                        legId: ""
+                        direction: "sent"
+                        counterparty: "bob::1220bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+                        account:
+                          owner: "alice::1220aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                          provider: null
+                          id: ""
+                        amount: "5.0"
+                        recordTime: "2026-11-23T10:02:11.000001Z"
+                    nextPageToken: "c2VudC0xMjIwZjNh…"
+                received:
+                  summary: "Bob's events for the same transfer. In this illustration the registry reported Bob's account in its second event log exercise of the update."
+                  value:
+                    asOf: "2026-11-23T10:15:30.123456Z"
+                    historyStart: "2026-01-01T00:00:00Z"
+                    events:
+                      - kind: "transfer"
+                        updateId: "1220f3a9c0…"
+                        logIndex: 1
+                        sideIndex: 0
+                        legId: ""
+                        direction: "received"
+                        counterparty: "alice::1220aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                        account:
+                          owner: "bob::1220bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+                          provider: null
+                          id: ""
+                        amount: "5.0"
+                        recordTime: "2026-11-23T10:02:11.000001Z"
+                minted:
+                  summary: "Second page of Alice's events, requested with pageSize=1: the registry minted 19 EXUSD to her. The other side is the mint account, so `counterparty` is absent."
+                  value:
+                    asOf: "2026-11-23T10:15:30.123456Z"
+                    historyStart: "2026-01-01T00:00:00Z"
+                    events:
+                      - kind: "transfer"
+                        updateId: "1220a07b3e…"
+                        logIndex: 0
+                        sideIndex: 0
+                        legId: "mint"
+                        direction: "received"
+                        otherAccountId: "cip-112/mint"
+                        account:
+                          owner: "alice::1220aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                          provider: null
+                          id: ""
+                        amount: "19.0"
+                        recordTime: "2026-11-22T08:00:00.000001Z"
+                noData:
+                  summary: "Carol has never held EXUSD"
+                  value:
+                    asOf: "2026-11-23T10:15:30.123456Z"
+                    historyStart: "2026-01-01T00:00:00Z"
+                    events: []
+        "400":
+          $ref: "#/components/responses/400"
+        "404":
+          $ref: "#/components/responses/404"
+        "429":
+          $ref: "#/components/responses/429"
+        "500":
+          $ref: "#/components/responses/500"
+        "503":
+          $ref: "#/components/responses/503"
+
+components:
+  parameters:
+    instrumentId:
+      name: instrumentId
+      description: |
+        The identifier assigned by the instrument admin to the instrument; i.e., `InstrumentId.id`.
+        The instrument admin is the `adminId` of the registry.
+      in: path
+      required: true
+      schema:
+        type: string
+      example: "EXUSD"
+    party:
+      name: party
+      description: |
+        The party id of the party whose data is requested, of the form `<hint>::<fingerprint>`.
+        A malformed party id is a `bad-request`.
+      in: query
+      required: true
+      schema:
+        type: string
+        pattern: '^.+::[0-9a-f]+$'
+      example: "alice::1220aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    provider:
+      name: provider
+      description: |
+        Select only accounts with this party as provider. A malformed party id, or this
+        parameter together with `noProvider=true`, is a `bad-request`.
+      in: query
+      required: false
+      schema:
+        type: string
+        pattern: '^.+::[0-9a-f]+$'
+    noProvider:
+      name: noProvider
+      description: |
+        If `true`, select only accounts without a provider. Only `true` and `false` are allowed;
+        `false` is the same as absent.
+      in: query
+      required: false
+      schema:
+        type: boolean
+        default: false
+    accountId:
+      name: accountId
+      description: |
+        Select only accounts with this non-empty account identifier. An empty value, or this
+        parameter together with `defaultAccount=true`, is a `bad-request`.
+      in: query
+      required: false
+      schema:
+        type: string
+        minLength: 1
+    defaultAccount:
+      name: defaultAccount
+      description: |
+        If `true`, select only accounts with the default account identifier `""`. Only `true`
+        and `false` are allowed; `false` is the same as absent.
+      in: query
+      required: false
+      schema:
+        type: boolean
+        default: false
+    pageSize:
+      name: pageSize
+      in: query
+      required: false
+      schema:
+        type: integer
+        format: int32
+        minimum: 1
+        default: 25
+      description: |
+        Number of entries per page. Servers SHOULD cap this number, and then return at most as
+        many entries as their cap allows.
+    historyPageToken:
+      name: pageToken
+      in: query
+      required: false
+      schema:
+        type: string
+      description: |
+        The `nextPageToken` of the previous page: an opaque cursor after its last entry. Its
+        encoding is not standardized, so it is valid only at the server that issued it.
+
+  headers:
+    Retry-After:
+      description: |
+        When the client can retry: a number of seconds or an HTTP-date, as RFC 9110 defines the header.
+      required: false
+      schema:
+        type: string
+      examples:
+        seconds:
+          value: "120"
+        date:
+          value: "Mon, 23 Nov 2026 10:17:30 GMT"
+
+  responses:
+    "400":
+      description: |
+        bad request. The `error` field distinguishes two cases:
+        * `bad-request`: a required parameter is missing, a value is not allowed, or two parameters exclude each other, including values that this definition rules out, such as `pageSize=0`.
+        * `invalid-page-token`: the `pageToken` is malformed, or the server does not accept it. The client restarts the read without `pageToken`.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          examples:
+            badRequest:
+              summary: "The party parameter is missing"
+              value:
+                error: "bad-request"
+            invalidPageToken:
+              summary: "The page token is malformed"
+              value:
+                error: "invalid-page-token"
+    "404":
+      description: |
+        not found. The `error` field distinguishes two cases:
+        * `unknown-instrument`: the registry does not serve the `instrumentId`.
+        * `not-enabled`: the registry serves the instrument, and its `supportedApis` omits the key of the read.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          examples:
+            unknownInstrument:
+              summary: "Instrument OTHER is not served by the registry"
+              value:
+                error: "unknown-instrument"
+            notEnabled:
+              summary: "Instrument HIDDEN is served without the key of the read"
+              value:
+                error: "not-enabled"
+    "429":
+      description: "too many requests: the server limits the call rate."
+      headers:
+        Retry-After:
+          $ref: "#/components/headers/Retry-After"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error: "rate-limited"
+    "500":
+      description: |
+        internal server error. The `error` field is `view-failed` when the read depends on a
+        contract whose interface view failed, whose template implements `HoldingV1` or
+        `HoldingV2`, whose signatories include the instrument admin, and whose stakeholders
+        include the queried party.
+        Only the position and balance-changes reads return `view-failed`. Otherwise the field
+        carries any text.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          examples:
+            viewFailed:
+              summary: "The view of a holding of the queried party cannot be computed"
+              value:
+                error: "view-failed"
+    "503":
+      description: |
+        service unavailable: the server has not finished its initial ingestion. After that it
+        answers with an older `asOf` instead. The `error` field carries any text.
+      headers:
+        Retry-After:
+          $ref: "#/components/headers/Retry-After"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+
+  schemas:
+    GetHolderPositionResponse:
+      type: object
+      properties:
+        asOf:
+          description: |
+            The record time on the Global Synchronizer up to which the server has ingested. Each
+            page carries its own value. It SHOULD NOT decrease between responses of one registry URL.
+          type: string
+          pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?Z$'
+        changedAt:
+          description: |
+            The record time of the latest update at or before `asOf` that created, archived,
+            assigned, or unassigned a holding in the selected accounts. When the server cannot know
+            that update for an active holding, for example after pruning, no earlier than the record
+            time from which the server has ingested. Null only when the selected
+            accounts hold nothing and the server knows no such update. A client that needs one
+            consistent view checks that this value is equal across pages.
+          type: string
+          pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?Z$'
+          nullable: true
+        total:
+          description: "Decimal encoded sum of the view `amount` over the holdings in the selected accounts. Equal to `unlocked` plus `locked`. Only on the first page, requested without `pageToken`."
+          type: string
+        unlocked:
+          description: "Decimal encoded sum over the holdings in the selected accounts whose view has no `lock`. Only on the first page."
+          type: string
+        locked:
+          description: "Decimal encoded sum over the holdings in the selected accounts whose view has a `lock`, expired or not. Only on the first page."
+          type: string
+        holdings:
+          description: |
+            The holdings in the selected accounts that match the `lock` parameter, ordered by
+            `contractId` ascending, compared by Unicode code point.
+          type: array
+          items:
+            $ref: "#/components/schemas/HoldingEntry"
+        nextPageToken:
+          type: string
+          description: "The `contractId` of the last holding of this page. Absent if there are no further holdings."
+      required:
+        [
+          "asOf",
+          "changedAt",
+          "holdings",
+        ]
+
+    HoldingEntry:
+      description: |
+        An active holding contract together with its Holding interface view: the `HoldingV2` view
+        if the contract implements `HoldingV2`, and the `HoldingV1` view otherwise. A new holding
+        interface needs a new major version of this API.
+      oneOf:
+        - $ref: "#/components/schemas/HoldingEntryV1"
+        - $ref: "#/components/schemas/HoldingEntryV2"
+      discriminator:
+        propertyName: interfaceId
+        mapping:
+          "#splice-api-token-holding-v1:Splice.Api.Token.HoldingV1:Holding": "#/components/schemas/HoldingEntryV1"
+          "#splice-api-token-holding-v2:Splice.Api.Token.HoldingV2:Holding": "#/components/schemas/HoldingEntryV2"
+
+    HoldingEntryV1:
+      description: "An active holding contract together with its `HoldingV1` interface view."
+      type: object
+      properties:
+        contractId:
+          description: "The contract ID of the holding."
+          type: string
+        interfaceId:
+          description: "The identifier of the interface of `view`, in package-name form."
+          type: string
+          enum:
+            - "#splice-api-token-holding-v1:Splice.Api.Token.HoldingV1:Holding"
+        createdAt:
+          $ref: "#/components/schemas/CreatedAt"
+        view:
+          $ref: "#/components/schemas/HoldingViewV1"
+      required:
+        [
+          "contractId",
+          "interfaceId",
+          "createdAt",
+          "view",
+        ]
+
+    HoldingEntryV2:
+      description: "An active holding contract together with its `HoldingV2` interface view."
+      type: object
+      properties:
+        contractId:
+          description: "The contract ID of the holding."
+          type: string
+        interfaceId:
+          description: "The identifier of the interface of `view`, in package-name form."
+          type: string
+          enum:
+            - "#splice-api-token-holding-v2:Splice.Api.Token.HoldingV2:Holding"
+        createdAt:
+          $ref: "#/components/schemas/CreatedAt"
+        view:
+          $ref: "#/components/schemas/HoldingViewV2"
+      required:
+        [
+          "contractId",
+          "interfaceId",
+          "createdAt",
+          "view",
+        ]
+
+    CreatedAt:
+      description: |
+        The ledger effective time of the transaction that created the holding. The `expiresAfter`
+        of a lock is relative to it. It is not a record time, so clients do not compare it with
+        `asOf` or `changedAt`.
+      type: string
+      pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?Z$'
+
+    HoldingViewV1:
+      description: |
+        The `Splice.Api.Token.HoldingV1.HoldingView` of the holding, as the JSON Ledger API encodes
+        it. Servers forward all fields unchanged and add none.
+      type: object
+      additionalProperties: true
+      properties:
+        owner:
+          description: "The party id of the owner of the holding."
+          type: string
+        instrumentId:
+          $ref: "#/components/schemas/HoldingInstrumentId"
+        amount:
+          description: "Decimal encoded size of the holding."
+          type: string
+        lock:
+          $ref: "#/components/schemas/HoldingLock"
+        meta:
+          $ref: "#/components/schemas/HoldingMetadata"
+      required:
+        [
+          "owner",
+          "instrumentId",
+          "amount",
+          "meta",
+        ]
+
+    HoldingViewV2:
+      description: |
+        The `Splice.Api.Token.HoldingV2.HoldingView` of the holding, as the JSON Ledger API encodes
+        it. Servers forward all fields unchanged and add none.
+      type: object
+      additionalProperties: true
+      properties:
+        account:
+          $ref: "#/components/schemas/ViewAccount"
+        instrumentId:
+          $ref: "#/components/schemas/HoldingInstrumentId"
+        amount:
+          description: "Decimal encoded size of the holding."
+          type: string
+        lock:
+          $ref: "#/components/schemas/HoldingLock"
+        meta:
+          $ref: "#/components/schemas/HoldingMetadata"
+      required:
+        [
+          "account",
+          "instrumentId",
+          "amount",
+          "meta",
+        ]
+
+    HoldingInstrumentId:
+      description: "The `InstrumentId` of a holding."
+      type: object
+      additionalProperties: true
+      properties:
+        admin:
+          description: "The party id of the instrument admin."
+          type: string
+        id:
+          description: "The identifier assigned by the instrument admin to the instrument."
+          type: string
+      required:
+        [
+          "admin",
+          "id",
+        ]
+
+    ViewAccount:
+      description: "A `HoldingV2.Account` inside a forwarded holding view, as the JSON Ledger API encodes it."
+      type: object
+      additionalProperties: true
+      properties:
+        owner:
+          description: "The party id of the owner of the account."
+          type: string
+          nullable: true
+        provider:
+          description: "The party id of the provider of the account. Null or absent if the account has no provider."
+          type: string
+          nullable: true
+        id:
+          description: "The account identifier. The empty string is the default account identifier."
+          type: string
+      required:
+        [
+          "id",
+        ]
+
+    EventAccount:
+      description: "The account of the queried party that a balance change or an event refers to."
+      type: object
+      properties:
+        owner:
+          description: "The party id of the owner of the account; i.e., the queried party."
+          type: string
+        provider:
+          description: "The party id of the provider of the account. Null if the account has no provider."
+          type: string
+          nullable: true
+        id:
+          description: "The account identifier. The empty string is the default account identifier."
+          type: string
+      required:
+        [
+          "owner",
+          "provider",
+          "id",
+        ]
+
+    HoldingLock:
+      description: "The `Lock` on a holding. Null or absent if the holding is not locked."
+      type: object
+      nullable: true
+      additionalProperties: true
+      properties:
+        holders:
+          description: "The party ids of the lock holders."
+          type: array
+          items:
+            type: string
+        expiresAt:
+          description: "Absolute, inclusive deadline as of which the lock expires."
+          type: string
+          pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?Z$'
+          nullable: true
+        expiresAfter:
+          description: |
+            Duration after which the lock expires, as the JSON Ledger API encodes a Daml `RelTime`,
+            relative to the `createdAt` of the holding.
+          type: object
+          nullable: true
+          additionalProperties: true
+          properties:
+            microseconds:
+              description: "The duration in microseconds: a Daml `Int`, encoded as a string."
+              type: string
+          required:
+            [
+              "microseconds",
+            ]
+        context:
+          description: "Short, human-readable description of the context of the lock."
+          type: string
+          nullable: true
+      required:
+        [
+          "holders",
+        ]
+
+    HoldingMetadata:
+      description: "The `Metadata` of a holding."
+      type: object
+      additionalProperties: true
+      properties:
+        values:
+          type: object
+          additionalProperties:
+            type: string
+      required:
+        [
+          "values",
+        ]
+
+    ListBalanceChangesResponse:
+      type: object
+      properties:
+        asOf:
+          description: "The record time on the Global Synchronizer up to which the server has ingested. Each page carries its own value."
+          type: string
+          pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?Z$'
+        historyStart:
+          $ref: "#/components/schemas/HistoryStart"
+        changes:
+          type: array
+          items:
+            $ref: "#/components/schemas/BalanceChange"
+        nextPageToken:
+          type: string
+          description: "The token for the next page. Absent if there are no further balance changes."
+      required:
+        [
+          "asOf",
+          "historyStart",
+          "changes",
+        ]
+
+    BalanceChange:
+      description: |
+        The net change of the balance of one account of the queried party in one update.
+        (`updateId`, `account`) together identify it.
+      type: object
+      properties:
+        updateId:
+          description: "The update ID of the transaction or reassignment."
+          type: string
+        recordTime:
+          $ref: "#/components/schemas/RecordTime"
+        account:
+          $ref: "#/components/schemas/EventAccount"
+        delta:
+          description: |
+            Decimal encoded net change: the sum of the view `amount` of the holdings in the account
+            that the update created or assigned, minus the sum of those that it archived or
+            unassigned. Never zero. Negative when the balance went down.
+          type: string
+      required:
+        [
+          "updateId",
+          "recordTime",
+          "account",
+          "delta",
+        ]
+
+    HistoryStart:
+      description: |
+        Every entry whose `recordTime` is at or after this time and at or before `asOf` is part of
+        the response. The CIP defines its lower bounds. It can move forward and can differ between
+        servers.
+      type: string
+      pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?Z$'
+
+    RecordTime:
+      description: "The record time of the update on the Global Synchronizer. The same on every server."
+      type: string
+      pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?Z$'
+
+    ListHolderEventsResponse:
+      type: object
+      properties:
+        asOf:
+          description: "The record time on the Global Synchronizer up to which the server has ingested. Each page carries its own value."
+          type: string
+          pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?Z$'
+        historyStart:
+          $ref: "#/components/schemas/HistoryStart"
+        events:
+          type: array
+          items:
+            $ref: "#/components/schemas/HolderEvent"
+        nextPageToken:
+          type: string
+          description: "The token for the next page. Absent if there are no further events."
+      required:
+        [
+          "asOf",
+          "historyStart",
+          "events",
+        ]
+
+    HolderEvent:
+      description: |
+        An entry in the events of the queried party. This version defines one kind, `transfer`: one
+        side of a transfer leg that moved an amount into or out of an account of the queried party.
+        For kind `transfer`, `logIndex`, `sideIndex`, `legId`, `direction`, `account`, and `amount` are required
+        as well, exactly one of `counterparty` and `otherAccountId` is present, and (`updateId`,
+        `logIndex`, `sideIndex`) identify the event. Later kinds define their own fields and identity.
+      type: object
+      properties:
+        kind:
+          description: |
+            The kind of the event. Later minor versions MAY add kinds, so the value is not an enum:
+            clients skip events of kinds they do not know.
+          type: string
+        updateId:
+          description: "The update ID of the transaction."
+          type: string
+        logIndex:
+          description: |
+            The 0-based position, by `nodeId`, of the `EventLog_HoldingsChange` exercise among the
+            exercises of the update whose `admin` is the instrument admin and that are not nested
+            under another exercise of that choice. Node ids can differ between participants; only
+            their order is used, so the value is the same on every server.
+          type: integer
+          format: int32
+          minimum: 0
+        sideIndex:
+          description: "The 0-based position of the entry in the `transferLegSides` of the exercise."
+          type: integer
+          format: int32
+          minimum: 0
+        legId:
+          description: |
+            The `transferLegId` of the entry, opaque to clients. The sender's and the receiver's
+            events of a leg have the same `updateId` and `legId`. Implementations reuse fixed leg
+            ids, so the pair matches the two sides only when it is unique in the update.
+          type: string
+        direction:
+          description: |
+            * `sent`: the `side` is `SenderSide`.
+            * `received`: the `side` is `ReceiverSide`.
+
+            A new value needs a new major version of this API.
+          type: string
+          enum:
+            - "sent"
+            - "received"
+        counterparty:
+          description: "The party id of `otherside.owner`. Absent if the other side is a special account."
+          type: string
+        otherAccountId:
+          description: "`otherside.id` when the other side is a special account; e.g., `cip-112/mint` or `cip-112/burn`. Absent otherwise."
+          type: string
+        account:
+          $ref: "#/components/schemas/EventAccount"
+        amount:
+          description: "Decimal encoded amount moved by the leg."
+          type: string
+        recordTime:
+          $ref: "#/components/schemas/RecordTime"
+      required:
+        [
+          "kind",
+          "updateId",
+          "recordTime",
+        ]
+
+    # Note: copied from the token metadata API (token-metadata-v1.yaml). Intentionally not shared with
+    # the other APIs to keep this spec self-contained, and because not all OpenAPI codegens support
+    # such shared definitions.
+    ErrorResponse:
+      type: object
+      required:
+        - error
+      properties:
+        error:
+          type: string
