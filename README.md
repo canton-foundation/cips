@@ -127,5 +127,6 @@ Global Synchronizer CIPs
 | [cip-0132](/cip-0132/cip-0132.md) |  | Dedicated Synchronizer Paymaster Model | Moritz Kiefer  | Tokenomics | Approved |
 | [cip-0133](/cip-0133/cip-0133.md) |  | Canton NFT Profile on Token Standard V2 | Boris Nelkin and Nick Mancuso | Standards Track | Approved |
 | [cip-0134](/cip-0134/cip-0134.md) |  | Goldman Sachs Super Validator Weight 10 | Abeetha Pitigala | Governance | Approved |
+| [cip-0135](/cip-0135/cip-0135.md) |  | Lower the Free Traffic Rate | Simon Meier, Bernhard Elsner | Tokenomics | Proposed |
 
 
