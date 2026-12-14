@@ -10,6 +10,9 @@ License: CC0-1.0
 Requires: CIP-0056
 </pre>
 
+TODO:
+- add time-locks to the transfer and unlock choices of governance locks
+
 # Abstract
 
 This CIP specifies an extension for token standard registries to support **time-locked vaults** and requires Canton Coin (CC) to implement it.
