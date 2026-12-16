@@ -296,8 +296,9 @@ paths:
 
         A `party` equal to the instrument admin is a `bad-request`.
 
-        Ordered by `recordTime` descending, then by `updateId`, `logIndex`, and
-        `sideIndex` ascending.
+        Ordered by `recordTime` descending, then by `updateId` ascending,
+        compared by Unicode code point, and by `logIndex` and `sideIndex`
+        ascending.
       parameters:
         - $ref: "#/components/parameters/instrumentId"
         - $ref: "#/components/parameters/party"
@@ -542,8 +543,8 @@ components:
         contract whose interface view failed, whose template implements `HoldingV1` or
         `HoldingV2`, whose signatories include the instrument admin, and whose stakeholders
         include the queried party.
-        Only the position and balance-changes reads return `view-failed`. Otherwise the field
-        carries any text.
+        Only the position and balance-changes reads return `view-failed`, and clients do not
+        retry it. Otherwise the field carries any text.
       content:
         application/json:
           schema:
@@ -579,10 +580,10 @@ components:
           description: |
             The record time of the latest update at or before `asOf` that created, archived,
             assigned, or unassigned a holding in the selected accounts. When the server cannot know
-            that update for an active holding, for example after pruning, no earlier than the record
-            time from which the server has ingested. Null only when the selected
-            accounts hold nothing and the server knows no such update. A client that needs one
-            consistent view checks that this value is equal across pages.
+            that update for an active holding, for example after pruning, the later of the latest such
+            update that the server knows and the record time from which the server has ingested. Null only when the selected
+            accounts hold nothing and the server knows no such update. A client that needs a
+            consistent snapshot checks that this value is equal across pages.
           type: string
           pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?Z$'
           nullable: true
@@ -677,8 +678,8 @@ components:
     CreatedAt:
       description: |
         The ledger effective time of the transaction that created the holding. The `expiresAfter`
-        of a lock is relative to it. It is not a record time, so clients do not compare it with
-        `asOf` or `changedAt`.
+        of a lock is relative to it. `asOf` and `changedAt` are record times, and clients do not
+        order `createdAt` against them.
       type: string
       pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?Z$'
 
