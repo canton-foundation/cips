@@ -1,0 +1,407 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Security Audit Attestation",
+  "type": "object",
+  "definitions": {
+    "hex64": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "finding": {
+      "type": "object",
+      "properties": {
+        "finding_id": {
+          "type": "string"
+        },
+        "severity": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "finding_id",
+        "severity",
+        "description"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "pattern": "^1\\.[0-9]+$"
+    },
+    "attestation_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "auditor": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "domain": {
+          "type": "string"
+        },
+        "repository_url": {
+          "type": "string",
+          "format": "uri"
+        },
+        "key_id": {
+          "type": "string",
+          "pattern": "^SHA256:[A-Za-z0-9+/]{43}$"
+        }
+      },
+      "required": [
+        "name",
+        "repository_url",
+        "key_id"
+      ],
+      "additionalProperties": false
+    },
+    "package": {
+      "type": "object",
+      "properties": {
+        "package_name": {
+          "type": "string"
+        },
+        "package_version": {
+          "type": "string"
+        },
+        "package_id": {
+          "$ref": "#/definitions/hex64"
+        },
+        "dar_sha256": {
+          "$ref": "#/definitions/hex64"
+        },
+        "app_provider": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "package_name",
+        "package_version",
+        "package_id",
+        "dar_sha256",
+        "app_provider"
+      ],
+      "additionalProperties": false
+    },
+    "audit_type": {
+      "type": "string",
+      "enum": [
+        "full",
+        "delta"
+      ]
+    },
+    "previous_audit": {
+      "type": "object",
+      "properties": {
+        "attestation_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        },
+        "package_id": {
+          "$ref": "#/definitions/hex64"
+        }
+      },
+      "required": [
+        "attestation_id",
+        "package_id"
+      ],
+      "additionalProperties": false
+    },
+    "audit_completion_date": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "reviewed_source": {
+      "type": "object",
+      "properties": {
+        "source_sha256": {
+          "$ref": "#/definitions/hex64"
+        },
+        "repository": {
+          "type": "string",
+          "format": "uri"
+        },
+        "revision": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "source_sha256"
+      ],
+      "additionalProperties": false
+    },
+    "daml_sdk_version": {
+      "type": "string"
+    },
+    "daml_lf_version": {
+      "type": "string"
+    },
+    "scope": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1
+    },
+    "out_of_scope": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "trust_assumptions": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "dependencies": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "package_name": {
+            "type": "string"
+          },
+          "package_version": {
+            "type": "string"
+          },
+          "package_id": {
+            "$ref": "#/definitions/hex64"
+          },
+          "coverage": {
+            "type": "string",
+            "enum": [
+              "in_scope",
+              "usage_reviewed",
+              "not_reviewed"
+            ]
+          },
+          "notes": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "package_id",
+          "coverage"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "severity_scale": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "levels": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 2
+        },
+        "methodology_url": {
+          "type": "string",
+          "format": "uri"
+        }
+      },
+      "required": [
+        "id",
+        "levels",
+        "methodology_url"
+      ],
+      "additionalProperties": false
+    },
+    "findings_summary": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "severity": {
+            "type": "string"
+          },
+          "open": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "resolved": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "accepted_risk": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "severity",
+          "open",
+          "resolved",
+          "accepted_risk"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "open_critical_high": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/finding"
+      }
+    },
+    "accepted_risks": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/finding"
+      }
+    },
+    "privileged_roles": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "role": {
+            "type": "string"
+          },
+          "capabilities": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "role",
+          "capabilities"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "upgrade_rights": {
+      "type": "object",
+      "properties": {
+        "upgradable_by": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "description": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "upgradable_by"
+      ],
+      "additionalProperties": false
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "passed",
+        "conditionally_passed",
+        "failed"
+      ]
+    },
+    "full_report": {
+      "type": "object",
+      "properties": {
+        "sha256": {
+          "$ref": "#/definitions/hex64"
+        },
+        "disclosure_policy": {
+          "type": "string",
+          "enum": [
+            "public",
+            "private",
+            "embargoed"
+          ]
+        },
+        "embargoed_until": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "url": {
+          "type": "string",
+          "format": "uri"
+        }
+      },
+      "required": [
+        "sha256",
+        "disclosure_policy"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "disclosure_policy": {
+                "const": "embargoed"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "embargoed_until"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "disclosure_policy": {
+                "const": "public"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "url"
+            ]
+          }
+        }
+      ]
+    },
+    "extensions": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object"
+      }
+    }
+  },
+  "required": [
+    "schema_version",
+    "attestation_id",
+    "auditor",
+    "package",
+    "audit_type",
+    "audit_completion_date",
+    "scope",
+    "severity_scale",
+    "findings_summary",
+    "accepted_risks",
+    "privileged_roles",
+    "upgrade_rights",
+    "full_report"
+  ],
+  "if": {
+    "properties": {
+      "audit_type": {
+        "const": "delta"
+      }
+    }
+  },
+  "then": {
+    "required": [
+      "previous_audit"
+    ]
+  },
+  "additionalProperties": false
+}

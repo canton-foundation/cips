@@ -1,0 +1,69 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Application Vetting State",
+  "description": "Complete set of packages an application needs on one network. Must be closed under dependencies.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "pattern": "^1\\.[0-9]+$"
+    },
+    "app_name": {
+      "type": "string",
+      "description": "Equals the application's directory name under apps/."
+    },
+    "network": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Network or synchronizer the file applies to. mainnet, testnet and devnet refer to the Canton Network."
+    },
+    "last_updated": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Increases with every new version. Operators do not apply a vetting state older than one already applied."
+    },
+    "vet": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "package_name": {
+            "type": "string"
+          },
+          "package_version": {
+            "type": "string"
+          },
+          "package_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "valid_from": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Optional. Vet the package only from this time."
+          }
+        },
+        "required": [
+          "package_name",
+          "package_version",
+          "package_id"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "extensions": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object"
+      }
+    }
+  },
+  "required": [
+    "schema_version",
+    "app_name",
+    "network",
+    "last_updated",
+    "vet"
+  ],
+  "additionalProperties": false
+}

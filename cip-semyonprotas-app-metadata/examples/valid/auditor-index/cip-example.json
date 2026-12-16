@@ -1,0 +1,30 @@
+{
+  "schema_version": "1.0",
+  "auditor": {
+    "name": "Security Auditor Company",
+    "organization": "Security Auditor Company Ltd",
+    "website": "https://auditor.example.com",
+    "repository_url": "https://github.com/auditor/audit-reports",
+    "contact_email": "audits@auditor.example.com"
+  },
+  "recent_audits": [
+    {
+      "attestation_id": "0fe57374-c79b-457a-a948-ee56cd332611",
+      "package_name": "splice-amulet",
+      "package_version": "0.1.16",
+      "package_id": "c208d7ead1e4e9b610fc2054d0bf00716144ad444011bce0b02dcd6cd0cb8a23",
+      "app_provider": "Example App Provider",
+      "audit_completion_date": "2026-02-26T00:00:00Z",
+      "attestation_url": "https://raw.githubusercontent.com/auditor/audit-reports/main/reports/example-app-provider/splice-amulet-0.1.16_c208d7ead1e4e9b610fc2054d0bf00716144ad444011bce0b02dcd6cd0cb8a23/audit-report.json"
+    }
+  ],
+  "revoked": [
+    {
+      "attestation_id": "50fc3899-535e-4842-9ea8-a7b26287aab1",
+      "package_id": "0ceebe7f6a5426fef6535151ed8a203f91e8e947ea39286cb6a8473babf6c66a",
+      "revoked_on": "2026-04-01T00:00:00Z",
+      "reason": "A critical finding was found after the attestation was published"
+    }
+  ],
+  "extensions": {}
+}

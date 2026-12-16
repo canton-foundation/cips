@@ -1,0 +1,13 @@
+{
+  "schema_version": "1.0",
+  "verifier": {
+    "name": "Example Build Verifier",
+    "url": "https://build-verifier.example.com"
+  },
+  "inputs": {
+    "source_repository": "https://github.com/app-provider/sources",
+    "source_revision": "972ea9108ec365a84a00665eda13ffab473965b6",
+    "daml_sdk_version": "3.3.0"
+  },
+  "extensions": {}
+}

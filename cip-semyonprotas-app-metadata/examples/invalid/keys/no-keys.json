@@ -1,0 +1,10 @@
+{
+  "schema_version": "1.0",
+  "owner": {
+    "name": "Security Auditor Company",
+    "role": "auditor",
+    "domain": "auditor.example.com"
+  },
+  "keys": [],
+  "extensions": {}
+}

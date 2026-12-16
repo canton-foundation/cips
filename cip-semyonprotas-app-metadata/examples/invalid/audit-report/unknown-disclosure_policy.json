@@ -1,0 +1,105 @@
+{
+  "schema_version": "1.0",
+  "attestation_id": "0fe57374-c79b-457a-a948-ee56cd332611",
+  "auditor": {
+    "name": "Security Auditor Company",
+    "domain": "auditor.example.com",
+    "repository_url": "https://github.com/auditor/audit-reports",
+    "key_id": "SHA256:clSOgGyD7yWRATTGdbh1yOvTDnV5j4bt16TKxm/kkLA"
+  },
+  "package": {
+    "package_name": "splice-amulet",
+    "package_version": "0.1.16",
+    "package_id": "c208d7ead1e4e9b610fc2054d0bf00716144ad444011bce0b02dcd6cd0cb8a23",
+    "dar_sha256": "d799e1750bce6099daa996049a318e78f8b424e4e091268012fc3dc111b7a4cb",
+    "app_provider": "Example App Provider"
+  },
+  "audit_type": "delta",
+  "previous_audit": {
+    "attestation_id": "2a8488a8-6445-44db-b62e-df8e496d9df5",
+    "package_id": "67fac2f853bce8dbf0b9817bb5ba7c59f10e8120b7c808696f7010e5f0c8a791"
+  },
+  "audit_completion_date": "2026-02-26T00:00:00Z",
+  "reviewed_source": {
+    "source_sha256": "6a1b9102373f3999a0f10ff604d25b49a8c72a1b82abd94fd7b9b271b6fa5b4d",
+    "repository": "https://github.com/app-provider/sources",
+    "revision": "972ea9108ec365a84a00665eda13ffab473965b6"
+  },
+  "daml_sdk_version": "3.3.0",
+  "daml_lf_version": "2.1",
+  "scope": [
+    "Splice.Amulet",
+    "Splice.AmuletRules"
+  ],
+  "out_of_scope": [
+    "Splice.Testing"
+  ],
+  "trust_assumptions": [
+    "The DSO party acts honestly"
+  ],
+  "dependencies": [
+    {
+      "package_name": "splice-util",
+      "package_version": "0.1.5",
+      "package_id": "5a58024e2cc488ca9e0c952ec7ef41da3a1ed0a78ba23bacd819e5b30afb5546",
+      "coverage": "usage_reviewed",
+      "notes": "Calls into splice-util were reviewed; the package itself was not"
+    }
+  ],
+  "severity_scale": {
+    "id": "auditor-scale-v1",
+    "levels": [
+      "critical",
+      "high",
+      "medium",
+      "low",
+      "informational"
+    ],
+    "methodology_url": "https://auditor.example.com/methodology"
+  },
+  "findings_summary": [
+    {
+      "severity": "high",
+      "open": 0,
+      "resolved": 2,
+      "accepted_risk": 1
+    },
+    {
+      "severity": "medium",
+      "open": 1,
+      "resolved": 3,
+      "accepted_risk": 0
+    }
+  ],
+  "open_critical_high": [],
+  "accepted_risks": [
+    {
+      "finding_id": "F-03",
+      "severity": "high",
+      "description": "The DSO party can change fees without a delay"
+    }
+  ],
+  "privileged_roles": [
+    {
+      "role": "DSO party",
+      "capabilities": [
+        "Can change fee configuration",
+        "Can archive any Amulet rules contract"
+      ]
+    }
+  ],
+  "upgrade_rights": {
+    "upgradable_by": [
+      "DSO party"
+    ],
+    "description": "New versions are activated by a DSO governance vote"
+  },
+  "status": "passed",
+  "full_report": {
+    "sha256": "a9568fe1dc033085bdc52bcee1d5d1bc826dab02080b6d6175c6b52e545f7175",
+    "disclosure_policy": "partner-only",
+    "embargoed_until": "2026-06-01T00:00:00Z",
+    "url": "https://auditor.example.com/reports/splice-amulet-0.1.16.pdf"
+  },
+  "extensions": {}
+}

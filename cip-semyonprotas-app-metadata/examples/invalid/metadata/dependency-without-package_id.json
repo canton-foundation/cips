@@ -1,0 +1,28 @@
+{
+  "schema_version": "1.0",
+  "package_name": "splice-amulet",
+  "package_version": "0.1.16",
+  "package_id": "c208d7ead1e4e9b610fc2054d0bf00716144ad444011bce0b02dcd6cd0cb8a23",
+  "dar_sha256": "d799e1750bce6099daa996049a318e78f8b424e4e091268012fc3dc111b7a4cb",
+  "release_date": "2026-02-27T00:00:00Z",
+  "description": "Amulet token and rules of Canton Coin",
+  "publisher": {
+    "name": "Example App Provider",
+    "email": "releases@app-provider.example.com",
+    "organization": "Example App Provider Ltd",
+    "domain": "app-provider.example.com",
+    "key_id": "SHA256:93f//PEJ6/3yZ32EPfLafJZM3gzEAHI1Fge36DH8NKE",
+    "repository_url": "https://github.com/app-provider/packages"
+  },
+  "dependencies": [
+    {
+      "package_name": "splice-util",
+      "package_version": "0.1.5"
+    }
+  ],
+  "contact": {
+    "security_email": "security@app-provider.example.com",
+    "support_url": "https://app-provider.example.com/support"
+  },
+  "extensions": {}
+}

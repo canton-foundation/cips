@@ -1,0 +1,19 @@
+{
+  "schema_version": "1.0",
+  "app_name": "canton-coin",
+  "network": "mainnet",
+  "last_updated": "2026-03-01T10:00:00Z",
+  "vet": [
+    {
+      "package_name": "splice-amulet",
+      "package_version": "0.1.16",
+      "package_id": "c208d7ead1e4e9b610fc2054d0bf00716144ad444011bce0b02dcd6cd0cb8a23",
+      "valid_from": "next Monday"
+    },
+    {
+      "package_name": "splice-util",
+      "package_version": "0.1.5",
+      "package_id": "5a58024e2cc488ca9e0c952ec7ef41da3a1ed0a78ba23bacd819e5b30afb5546"
+    }
+  ]
+}
