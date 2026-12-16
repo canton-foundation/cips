@@ -16,7 +16,7 @@
 
 ## Abstract
 
-This CIP proposes a standardized protocol for secure interaction between three parties in the Daml application ecosystem: **App Providers**, **Validator Node Providers**, and **Security Auditors**, on behalf of the **App Users** of the applications. The standard defines how App Providers publish Daml packages (.dar files) with cryptographically verifiable package metadata, how independent Security Auditors publish signed attestations of their audits, and how Validator Node Providers can discover and verify audit results before deploying third-party packages on their nodes. From this data, a Validator Node Provider computes the target vetting state of its participant for the applications its App Users want to use.
+This CIP proposes a standardized protocol for secure interaction between three parties in the Daml application ecosystem: **App Providers**, **Validator Node Operators**, and **Security Auditors**, on behalf of the **App Users** of the applications. The standard defines how App Providers publish Daml packages (.dar files) with cryptographically verifiable package metadata, how independent Security Auditors publish signed attestations of their audits, and how Validator Node Providers can discover and verify audit results before deploying third-party packages on their nodes. From this data, a Validator Node Provider computes the target vetting state of its participant for the applications its App Users want to use.
 
 App Provider packages and audit results are published in Git repositories, and optionally as OCI artifacts. A Validator Node Provider can then rely on signed, verifiable audit results instead of auditing every package itself.
 
